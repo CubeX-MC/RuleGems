@@ -24,12 +24,22 @@ ignoreUntil = 2027-01-31
 reason = "Guava 21.0 is inherited from compileOnly Spigot/Vault APIs and is absent from the shaded JAR."
 
 [[IgnoredVulns]]
+id = "GHSA-xxph-c9ww-hj94"
+ignoreUntil = 2027-01-31
+reason = "Guava 21.0 is inherited from compileOnly Spigot/Vault APIs and is absent from the shaded JAR; RuleGems does not deserialize the affected collections."
+
+[[IgnoredVulns]]
 id = "GHSA-j288-q9x7-2f5v"
 ignoreUntil = 2027-01-31
 reason = "Commons Lang 2.6 is inherited from compileOnly Spigot/Vault APIs and is absent from the shaded JAR."
 
 [[IgnoredVulns]]
 id = "GHSA-rcgg-9c38-7xpx"
+ignoreUntil = 2027-01-31
+reason = "OpenTelemetry is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
+
+[[IgnoredVulns]]
+id = "GHSA-ccrj-gw8r-854m"
 ignoreUntil = 2027-01-31
 reason = "OpenTelemetry is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
 
@@ -50,6 +60,16 @@ reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absen
 
 [[IgnoredVulns]]
 id = "GHSA-c3fc-8qff-9hwx"
+ignoreUntil = 2027-01-31
+reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
+
+[[IgnoredVulns]]
+id = "GHSA-9pwp-9qqc-pr26"
+ignoreUntil = 2027-01-31
+reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
+
+[[IgnoredVulns]]
+id = "GHSA-qp49-qgx5-5m26"
 ignoreUntil = 2027-01-31
 reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
 
