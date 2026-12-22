@@ -27,7 +27,7 @@ object ConfigParseUtils {
             return 30 * 60 * 20L
         }
 
-        val timeStr = timeValue.trim().lowercase(Locale.getDefault())
+        val timeStr = timeValue.trim().lowercase(Locale.ROOT)
         var multiplier = 60 * 20L
         var numPart = timeStr
         when {

@@ -4,7 +4,6 @@
   <CurrentIssues>
     <ID>ComplexCondition:AppointFeature.kt$AppointFeature$!enabled || appointer == null || appointee == null || permSetKey == null</ID>
     <ID>ComplexCondition:AppointFeature.kt$AppointFeature$!enabled || dismisser == null || appointeeUuid == null || permSetKey == null</ID>
-    <ID>ComplexCondition:CloudCommandManager.kt$CloudCommandManager$(sub == "appoint" || sub == "dismiss" || sub == "appointees") &amp;&amp; args.size == 2</ID>
     <ID>ComplexCondition:GemDefinitionParser.kt$GemDefinitionParser$map.containsKey("permissions") || map.containsKey("allowed_commands") || map.containsKey("effects") || map.containsKey("command_allows") || map.containsKey("vault_groups") || map.containsKey("vault_group") || map.containsKey("permission_group") || map.containsKey("permission_groups")</ID>
     <ID>ComplexCondition:GemEscapeCoordinator.kt$GemEscapeCoordinator$selected == null || score > selectedScore || (score == selectedScore &amp;&amp; gemId.toString() &lt; selected.toString())</ID>
     <ID>ComplexCondition:GemPlacementManager.kt$GemPlacementManager$first == null || second == null || first.world == null || second.world == null</ID>
@@ -13,8 +12,6 @@
     <ID>CyclomaticComplexMethod:AppointSubCommand.kt$AppointSubCommand$override fun execute(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>CyclomaticComplexMethod:CabinetGUI.kt$CabinetGUI$private fun createRoleItem( player: Player, appointKey: String, definition: AppointDefinition?, appointFeature: AppointFeature?, ): ItemStack</ID>
     <ID>CyclomaticComplexMethod:CabinetMembersGUI.kt$CabinetMembersGUI$override fun onClick( player: Player, holder: GUIHolder, slot: Int, clicked: ItemStack, pdc: PersistentDataContainer, shiftClick: Boolean, )</ID>
-    <ID>CyclomaticComplexMethod:CloudCommandManager.kt$CloudCommandManager$private fun completeFallback(sender: CommandSender, args: Array&lt;String>): List&lt;String></ID>
-    <ID>CyclomaticComplexMethod:CloudCommandManager.kt$CloudCommandManager$private fun executeFallback(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>CyclomaticComplexMethod:CommandAllowanceListener.kt$CommandAllowanceListener$@EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true) fun onTabComplete(event: TabCompleteEvent)</ID>
     <ID>CyclomaticComplexMethod:CommandAllowanceListener.kt$CommandAllowanceListener$private fun handleAllowedCommand( player: Player?, raw: String?, baseLabel: String, args: Array&lt;String>, allowDelegate: Boolean, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:EffectUtils.kt$EffectUtils$fun executeCommands(execCfg: ExecuteConfig?, placeholders: Map&lt;String, String>?)</ID>
@@ -67,7 +64,6 @@
     <ID>LargeClass:GemStateManager.kt$GemStateManager</ID>
     <ID>LongMethod:AppointSubCommand.kt$AppointSubCommand$override fun execute(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>LongMethod:CabinetMembersGUI.kt$CabinetMembersGUI$override fun onClick( player: Player, holder: GUIHolder, slot: Int, clicked: ItemStack, pdc: PersistentDataContainer, shiftClick: Boolean, )</ID>
-    <ID>LongMethod:CloudCommandManager.kt$CloudCommandManager$private fun executeFallback(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>LongMethod:CommandAllowanceListener.kt$CommandAllowanceListener$private fun handleAllowedCommand( player: Player?, raw: String?, baseLabel: String, args: Array&lt;String>, allowDelegate: Boolean, ): Boolean</ID>
     <ID>LongMethod:GameplayConfig.kt$GameplayConfig$fun loadFrom( config: FileConfiguration, parser: GemDefinitionParser, @Suppress("UNUSED_PARAMETER") lang: LanguageManager, logger: Logger?, cornerLoader: LocationLoader?, )</ID>
     <ID>LongMethod:GemDefinitionParser.kt$GemDefinitionParser$fun parsePowerStructure(obj: Any?): PowerStructure</ID>
@@ -122,8 +118,6 @@
     <ID>MagicNumber:CabinetGUI.kt$CabinetGUI$13</ID>
     <ID>MagicNumber:CabinetGUI.kt$CabinetGUI$3</ID>
     <ID>MagicNumber:CabinetMembersGUI.kt$CabinetMembersGUI$13</ID>
-    <ID>MagicNumber:CloudCommandManager.kt$CloudCommandManager$3</ID>
-    <ID>MagicNumber:CloudCommandManager.kt$CloudCommandManager$5</ID>
     <ID>MagicNumber:ConfigParseUtils.kt$ConfigParseUtils$20L</ID>
     <ID>MagicNumber:ConfigParseUtils.kt$ConfigParseUtils$24</ID>
     <ID>MagicNumber:ConfigParseUtils.kt$ConfigParseUtils$30</ID>
@@ -252,7 +246,6 @@
     <ID>MaxLineLength:AppointFeature.kt$AppointFeature$private</ID>
     <ID>MaxLineLength:CabinetGUI.kt$CabinetGUI$val holder = GUIHolder(GUIHolder.GUIType.CABINET, player.uniqueId, player.hasPermission("rulegems.admin"), currentPage)</ID>
     <ID>MaxLineLength:CabinetMembersGUI.kt$CabinetMembersGUI$val holder = GUIHolder(GUIHolder.GUIType.CABINET_MEMBERS, player.uniqueId, player.hasPermission("rulegems.admin"), currentPage, appointKey)</ID>
-    <ID>MaxLineLength:CloudCommandManager.kt$CloudCommandManager$plugin.logger.info("Bukkit static getCommandMap() succeeded with: " + (commandMap?.javaClass?.name ?: "null"))</ID>
     <ID>MaxLineLength:CloudCommandManager.kt$CloudCommandManager$val buildOnEnable = coordinatedBuilder.javaClass.getMethod("buildOnEnable", org.bukkit.plugin.Plugin::class.java)</ID>
     <ID>MaxLineLength:CloudCommandManager.kt$CloudCommandManager$val coordinatedBuilder = executionCoordinator.invoke(builder, ExecutionCoordinator.simpleCoordinator&lt;RuleGemsCommandActor>())</ID>
     <ID>MaxLineLength:CloudCommandManager.kt$CloudCommandManager$val executionCoordinator = builder.javaClass.getMethod("executionCoordinator", ExecutionCoordinator::class.java)</ID>
@@ -331,7 +324,6 @@
     <ID>MaxLineLength:RuleGemsDoctor.kt$RuleGemsDoctor$localized("缺少 random_place_range，散落与补齐逻辑将不可用。", "Missing random_place_range; scatter and refill flows will fail.")</ID>
     <ID>MaxLineLength:RulerAppointeesGUI.kt$RulerAppointeesGUI$private</ID>
     <ID>MaxLineLength:YamlStorageProvider.kt$YamlStorageProvider$"Primary data/gems.yml is missing; loaded the last-known-good backup without overwriting it."</ID>
-    <ID>NestedBlockDepth:CloudCommandManager.kt$CloudCommandManager$private fun executeFallback(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>NestedBlockDepth:CommandAllowanceListener.kt$CommandAllowanceListener$private fun handleAllowedCommand( player: Player?, raw: String?, baseLabel: String, args: Array&lt;String>, allowDelegate: Boolean, ): Boolean</ID>
     <ID>NestedBlockDepth:GemAllowanceManager.kt$GemAllowanceManager$fun getRemainingAllowed(uid: UUID?, label: String?): Int</ID>
     <ID>NestedBlockDepth:GemAllowanceManager.kt$GemAllowanceManager$fun loadData(gemsData: FileConfiguration)</ID>
@@ -376,8 +368,6 @@
     <ID>ReturnCount:AppointFeature.kt$AppointFeature$private fun isAncestorOf( potentialAncestor: UUID, descendant: UUID, permSetKey: String?, visited: MutableSet&lt;UUID>, ): Boolean</ID>
     <ID>ReturnCount:AppointSubCommand.kt$AppointSubCommand$override fun execute(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>ReturnCount:CabinetMembersGUI.kt$CabinetMembersGUI$override fun onClick( player: Player, holder: GUIHolder, slot: Int, clicked: ItemStack, pdc: PersistentDataContainer, shiftClick: Boolean, )</ID>
-    <ID>ReturnCount:CloudCommandManager.kt$CloudCommandManager$private fun completeFallback(sender: CommandSender, args: Array&lt;String>): List&lt;String></ID>
-    <ID>ReturnCount:CloudCommandManager.kt$CloudCommandManager$private fun executeFallback(sender: CommandSender, args: Array&lt;String>): Boolean</ID>
     <ID>ReturnCount:CloudCommandManager.kt$CloudCommandManager$private fun tryCreateModernManager(): CommandManager&lt;RuleGemsCommandActor>?</ID>
     <ID>ReturnCount:CommandAllowanceListener.kt$CommandAllowanceListener$@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false) fun onPlayerCommand(event: PlayerCommandPreprocessEvent)</ID>
     <ID>ReturnCount:CommandAllowanceListener.kt$CommandAllowanceListener$@EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true) fun onTabComplete(event: TabCompleteEvent)</ID>
@@ -521,9 +511,6 @@
     <ID>ThrowsCount:LuckPermsPermissionProvider.kt$LuckPermsPermissionProvider$private fun userData(user: Any?): Any?</ID>
     <ID>TooGenericExceptionCaught:CloudCommandManager.kt$CloudCommandManager$capabilityFailure: Exception</ID>
     <ID>TooGenericExceptionCaught:CloudCommandManager.kt$CloudCommandManager$failure: Throwable</ID>
-    <ID>TooGenericExceptionCaught:CloudCommandManager.kt$CloudCommandManager$fieldFailure: Exception</ID>
-    <ID>TooGenericExceptionCaught:CloudCommandManager.kt$CloudCommandManager$reflectiveFailure: Exception</ID>
-    <ID>TooGenericExceptionCaught:CloudCommandManager.kt$CloudCommandManager$staticFailure: Exception</ID>
     <ID>TooGenericExceptionCaught:ConfigManager.kt$ConfigManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ConfigManager.kt$ConfigManager$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:CustomCommandExecutor.kt$CustomCommandExecutor$e: Exception</ID>

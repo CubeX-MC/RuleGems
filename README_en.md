@@ -23,6 +23,8 @@
 
 A lightweight plugin that passes player power around through collectible "rule gems" on Spigot and Paper.
 
+Current version: **1.1.1**. See [CHANGELOG.md](CHANGELOG.md) for changes.
+
 ## Installation
 1. Put the JAR into the `plugins` folder
 2. Start the server to generate configs
@@ -69,7 +71,7 @@ for this improvement run's automated verification and outstanding live-server ch
 - `/rulegems scatter` Collect and scatter every gem; existing UUIDs are preserved by gem type by default while holders, grants, and allowances are reset
 - `/rulegems redeem` Redeem the gem held in main hand
 - `/rulegems redeemall` Redeem all gem types once the player has at least one of each
-- `/rulegems history [page] [player]` View paged history records, optionally filtered by player
+- `/rulegems history [page] [player]` View paged history; public access applies delay/visibility rules, audit access shows complete records
 - `/rulegems setaltar <gemKey>` Set the altar location for a gem at your current position
 - `/rulegems removealtar <gemKey>` Remove the altar location for a gem
 - `/rulegems appoint <perm_set> <player>` Appoint a player to a permission set
@@ -77,7 +79,9 @@ for this improvement run's automated verification and outstanding live-server ch
 - `/rulegems appointees [perm_set]` View list of appointees
 
 ## Permissions
-- `rulegems.admin` Admin commands (default OP; includes both reconciliation permissions)
+- `rulegems.admin` Admin commands (default OP; includes complete history audit and both reconciliation permissions)
+- `rulegems.history.public` View configured delayed public history (default false; grant explicitly to players)
+- `rulegems.history.audit` View immediate complete history including coordinates and legacy entries (default OP; grants no other admin powers)
 - `rulegems.transfer.review` View pending operations (default OP)
 - `rulegems.transfer.resolve` Confirm reconciliation and release guards (default OP; not implied by review)
 - `rulegems.redeem` Redeem single (default true)
@@ -93,9 +97,9 @@ for this improvement run's automated verification and outstanding live-server ch
 - `rulegems.appoint.<perm_set>` Appoint other players to the specified permission set
 
 ## Compatibility
-- Servers: Spigot / Paper 1.16+. This build does not declare Folia support; do not deploy it to a production Folia server until the real two-region concurrency gate passes.
+- Servers: Spigot / Paper 1.16+; startup, a set of console commands and reload were checked on Paper 26.4.1 (alpha build). This build does not declare Folia support; do not deploy it to a production Folia server until the real two-region concurrency gate passes.
 - Optional integrations: LuckPerms / Vault (permission backends) and
-  QuickShop-Hikari 6.2.0.11 (shop protection adapter)
+  QuickShop-Hikari 6.2.0.11 (shop protection adapter), and CoreProtect (gem logging, API 7+)
 - If QuickShop-Hikari is detected but the purchase, sale, and shop-creation
   protection hooks cannot all be registered, RuleGems refuses to start instead
   of allowing unprotected gem trades.
@@ -236,6 +240,45 @@ After upgrading, edit powers and run `/rg reload`; existing counters are not aut
 that ignores `args`, or their limits will no longer be enforced.
 When rolling back to a version that supports `args` but not `suggestions`, remove `suggestions` first;
 otherwise its strict parser will block the command.
+
+### Gem history and CoreProtect
+
+#### Public player history
+
+Grant `rulegems.history.public` to players or a player group to allow `/rg history [page] [player]` without gem administration or teleport access. Senders with `rulegems.history.audit` or the existing `rulegems.admin` always receive the immediate complete audit view. Audit access takes precedence when both permissions are present.
+
+```yaml
+history:
+  public:
+    delay: 24h
+    activities:
+      scatter: hide_coordinates
+      pickup: hide_coordinates
+      escape: hide_coordinates
+      place: hide_coordinates
+      break: hide_coordinates
+      redeem: full
+      revoke: hidden
+      full_set: full
+```
+
+`delay` is measured from the event timestamp and accepts non-negative `s`, `m`, `h`, or `d` durations, including fractions; `0s` publishes immediately. `full` includes all recorded fields, `hide_coordinates` masks entire locations including world names and source/destination coordinates, and `hidden` omits the activity. Unlisted activities stay private. An existing `activities` section is an explicit allowlist: default merging does not restore removed entries. `break` is a compatibility event type; normal gem removal currently uses `pickup`. Invalid durations, activity names, or visibility values reject load/reload; a failed reload retains the previous policy.
+
+Delay, activity, and player filtering happen before pagination and totals. Public player filtering matches the structured actor name exactly, ignoring case. New events retain the full `history/YYYY-MM.log` and add structured `history/YYYY-MM.jsonl` records. Public output is generated from fields, not by removing coordinates from prose. Legacy text, malformed records, and unknown schemas never enter the public view; legacy audit history remains readable. Visibility settings never disable complete audit recording. Back up both file types; older versions continue reading `.log` when downgraded and ignore `.jsonl`.
+
+Apply changes with `/rg reload`. Permission or policy changes during an asynchronous query suppress its delivery and require a new query. Delayed `full` records can still contain valid gem locations. CoreProtect's own lookup permissions are separate and must be assigned independently.
+
+Successful scatter, pickup, and escape operations append to `history/YYYY-MM.log`, available through `/rg history [page] [player]` with `rulegems.admin`. Entries include the timestamp, gem key and instance UUID, world and block coordinates. Player drops, deaths, logouts, and pickups also include the player's name and UUID. Full scatter retains the original coordinates of previously placed gems; newly generated or inventory-held gems have no previous world placement, shown as `-`. Failed/cancelled operations and candidate retries do not produce success records.
+
+Scatter reasons include `random_scatter` (generation/replenishment), `full_scatter`, `player_drop`, `death`, `logout`, `custody_recovery`, and `admin_place`. Escapes record both coordinates and distinguish `local` from `global_fallback`, independently of `gem_escape.broadcast`. Player-filtered history excludes system escapes; use unfiltered history to see them.
+
+An enabled CoreProtect connects automatically without extra RuleGems configuration. CoreProtect API 7+ with its API enabled is required. The adapter resolves the provider's `getAPI()` reflectively without packaging its API or retaining a provider across reloads. Missing, disabled, incompatible, or failing CoreProtect does not block gem circulation or RuleGems history; provider failures and rejected records produce console warnings.
+
+- In `block` mode, scatter logs placement, pickup logs removal under the player's name, and escape logs removal and placement at the two locations. System actors are `#rulegems-scatter`, `#rulegems-escape`, and `#rulegems-recollect`. Ordinary player placement remains CoreProtect's native responsibility. Completed pickup cancels vanilla destruction after the plugin transfers the gem, preventing duplicate records.
+- In `proximity_display` mode, the gem location is air. Records use interactions (`a:click`) instead of fictitious physical block changes. Use `/co lookup t:1d r:10 a:click` nearby; `/rg history` provides the full action, UUID, and movement coordinates.
+- Inspect physical block locations with `/co i`, or query nearby escapes with `/co lookup t:1d r:10 u:#rulegems-escape`. Reload renders and display visibility changes do not generate scatter records. Only operations after upgrading are recorded; earlier missing events cannot be reconstructed.
+
+CoreProtect rollback restores world blocks, not RuleGems UUIDs, holders, or permissions. Use these records for investigation; block rollback cannot restore gem ownership.
 
 ### Gem Presentation Modes
 

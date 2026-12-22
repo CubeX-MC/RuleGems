@@ -17,7 +17,7 @@ class RemoveAltarSubCommand(
             languageManager.sendMessage(sender, "command.removealtar.usage")
             return true
         }
-        val gemKey = args[0].lowercase(Locale.getDefault())
+        val gemKey = args[0].lowercase(Locale.ROOT)
         val definition = gemManager.findGemDefinitionByKey(gemKey)
         if (definition == null) {
             val placeholders = HashMap<String, String>()

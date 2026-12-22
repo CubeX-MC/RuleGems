@@ -13,6 +13,24 @@ config-version: 3
 # 语言设置 (示例: zh_CN / en_US)
 language: zh_CN
 
+# 玩家公开历史。管理员完整审计不受这些显示规则影响，日志始终完整保存。
+# 给玩家授予 rulegems.history.public 后，可使用 /rg history。
+history:
+  public:
+    # 从活动发生时间计算延迟；支持 s/m/h/d，0s 表示不延迟。
+    delay: 24h
+    # full: 完全显示；hide_coordinates: 隐藏整个位置（世界名及坐标）；hidden: 不显示。
+    # 已存在的活动表按显式公开名单保留，不自动补项；未列出的活动默认 hidden。
+    activities:
+      scatter: hide_coordinates
+      pickup: hide_coordinates
+      escape: hide_coordinates
+      place: hide_coordinates
+      break: hide_coordinates
+      redeem: full
+      revoke: hidden
+      full_set: full
+
 # 文档与社区链接，会显示在 /rg help 和启动日志中
 links:
   documentation: "https://github.com/CubeX-MC/RuleGems"

@@ -16,8 +16,6 @@ messages:
     rulers_status: "<green><prefix> Current ruler is: <yellow><player>"
     no_rulers: "<red><prefix> No ruler online!"
     scatter_success: "<green><prefix> Power revoked, gems have been scattered!"
-    unknown_subcommand: "<yellow><prefix> Unknown subcommand. Usage: /rulegems \\<gui|profile|cabinet|place|tp|revoke|revoke-power|reload|rulers|gems|scatter|redeem|redeemall|history|setaltar|removealtar|appoint|dismiss|appointees|doctor|help>"
-    invalid_syntax: "<red><prefix> Invalid command syntax."
     redeem:
       usage: "<red><prefix> Usage: /rulegems redeem (hold gem in main hand)"
       player_only: "<red><prefix> Only players can execute this command!"
@@ -90,6 +88,13 @@ messages:
       not_found: "<prefix> <#E63946>Pending operation not found."
       resolved: "<prefix> <#69DB7C>Recorded reconciliation for <operation> and released its guard. Balances and remaining uses were not changed."
       storage_failed: "<prefix> <#E63946>Reconciliation could not be saved; the retry guard is retained. Check the console."
+    guide:
+      unknown: "<red><prefix> There is no command <yellow>/rg <input><red>."
+      did_you_mean: "<gray>Did you mean <yellow><command><gray>?"
+      usage: "<yellow><prefix> Something is missing or not valid. Usage:"
+      click_hint: "<gray>Click to fill in <yellow><command>"
+      page: "<gray>Page <page>/<pages>, next: <yellow><command>"
+      invalid_number: "<red><prefix> <yellow><input> <red>is not a valid number."
     help:
       transfer_review: "<yellow>/rg transfer-review list [page] <dark_gray>— <gray>List pending transfer operations"
       transfer_resolve: "<yellow>/rg transfer-review resolve [UUID] [note] <dark_gray>— <gray>Record reconciliation and release the retry guard"
@@ -120,6 +125,7 @@ messages:
       revoke: "<yellow>/rg revoke \\<playerName> <dark_gray>— <gray>Revoke a player's gem powers"
       scatter: "<yellow>/rg scatter <dark_gray>— <gray>Reset and scatter all configured gems"
       history: "<yellow>/rg history [page] [player] <dark_gray>— <gray>View paged power transfer history"
+      history_public: "<yellow>/rg history [page] [player] <dark_gray>— <gray>View delayed public gem history"
       setaltar: "<yellow>/rg setaltar \\<gemKey> <dark_gray>— <gray>Set a gem altar at your location"
       removealtar: "<yellow>/rg removealtar \\<gemKey> <dark_gray>— <gray>Remove a gem altar location"
       appointees: "<yellow>/rg appointees [perm_set] <dark_gray>— <gray>View the global appointee list"
@@ -166,6 +172,8 @@ messages:
       none: "  <gray>- No appointees"
       entry: "  <white>- <yellow><appointee> <gray>(by <white><appointer><gray>)"
     history:
+      public_notice: "<prefix> <gray>Public history: eligible records from at least <yellow><hours> <gray>hours ago; locations follow the configured visibility."
+      access_changed: "<prefix> <#FFE066>History access or public rules changed. Please run the query again."
       disabled: "<red><prefix> History logging is not enabled."
       no_records: "<yellow><prefix> No history records found."
       no_player_records: "<yellow><prefix> No history entries found for <white><player><yellow>."
@@ -462,6 +470,14 @@ logger:
     invalid_corners: "<prefix> <red>random_place_range section has invalid corner1 or corner2 configuration."
 
 history:
+  public:
+    coordinates_hidden: "[location hidden]"
+  scatter:
+    entry: "<green>[Gem Scatter] Player: <player> (<player_uuid>) | Gem: <gem_key> (<gem_uuid>) | From: <from> | To: <to> | Reason: <reason>"
+  pickup:
+    entry: "<yellow>[Gem Pickup] Player: <player> (<player_uuid>) | Gem: <gem_key> (<gem_uuid>) | Location: <from>"
+  escape:
+    entry: "<gold>[Gem Escape] Gem: <gem_key> (<gem_uuid>) | From: <from> | To: <to> | Mode: <reason>"
   redeem:
     entry: "<yellow>[Gem Redeem] Player: <player> (<player_uuid>) | Gem: <gem_name> (<gem_key>)<previous_owner_section><permissions_section><vault_group_section>"
     previous_owner: " | Previous: <previous_owner>"

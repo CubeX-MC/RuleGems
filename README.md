@@ -23,6 +23,8 @@
 
 一个用“宝石收集”来流转玩家权限的轻量插件，面向 Spigot/Paper 多版本。
 
+当前版本：**1.1.1**。版本变化见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 定位
 
 RuleGems 用"宝石收集"承载权限流转：权限不是管理员在后台点出来的，而是玩家在世界里
@@ -76,7 +78,7 @@ RuleGems 用"宝石收集"承载权限流转：权限不是管理员在后台点
 - `/rulegems scatter` 收回所有宝石并随机散布；默认按宝石类型保留已有 UUID，同时重置持有者、权限与限次状态
 - `/rulegems redeem` 主手持宝石时兑换单颗
 - `/rulegems redeemall` 集齐所有种类后一次性兑换
-- `/rulegems history [页码] [玩家名]` 分页查看宝石历史记录，可选过滤玩家
+- `/rulegems history [页码] [玩家名]` 分页查看历史；公开权限应用延迟与显示规则，审计权限查看完整记录
 - `/rulegems setaltar <gemKey>` 在当前位置设置该宝石的祭坛坐标
 - `/rulegems removealtar <gemKey>` 移除该宝石的祭坛坐标
 - `/rulegems appoint <权限集> <玩家>` 任命玩家获得指定权限集
@@ -84,7 +86,9 @@ RuleGems 用"宝石收集"承载权限流转：权限不是管理员在后台点
 - `/rulegems appointees [权限集]` 查看被任命者列表
 
 ## 权限
-- `rulegems.admin` 管理指令（默认 OP，包含以下两项核账权限）
+- `rulegems.admin` 管理指令（默认 OP，包含完整历史审计和以下两项核账权限）
+- `rulegems.history.public` 查看按配置延迟、隐藏的公开历史（默认 false，需单独授予玩家）
+- `rulegems.history.audit` 查看完整即时历史，含坐标与旧记录（默认 OP；单独授予不会获得其他管理权限）
 - `rulegems.transfer.review` 查看待核账操作（默认 OP）
 - `rulegems.transfer.resolve` 确认核账并解除保护（默认 OP；查看权限不会自动授予此权限）
 - `rulegems.redeem` 兑换单颗（默认 true）
@@ -100,8 +104,8 @@ RuleGems 用"宝石收集"承载权限流转：权限不是管理员在后台点
 - `rulegems.appoint.<权限集>` 任命其他玩家获得指定权限集
 
 ## 兼容性
-- 服务器：Spigot / Paper 1.16+。当前版本未声明 Folia 支持；完成真实双区域并发验收前，请勿在 Folia 生产服部署。
-- 可选依赖：LuckPerms / Vault（权限后端）、QuickShop-Hikari 6.2.0.11（商店保护适配）
+- 服务器：Spigot / Paper 1.16+，已在 26.4.1（ALPHA 构建）上检查启动、部分控制台指令与重载。当前版本未声明 Folia 支持；完成真实双区域并发验收前，请勿在 Folia 生产服部署。
+- 可选依赖：LuckPerms / Vault（权限后端）、QuickShop-Hikari 6.2.0.11（商店保护适配）、CoreProtect（宝石记录，API 7+）
 - 如果检测到 QuickShop-Hikari 但买入、卖出或建店保护钩子无法完整注册，RuleGems 会拒绝启动，避免宝石在未受保护的交易路径中流转。
 
 ## 逻辑
@@ -250,6 +254,45 @@ command_allows:
 升级后可编辑 powers 配置并 `/rg reload` 生效，已有次数不会因此自动补满。
 **回退不支持 `args` 的旧 jar 前，先停用依赖这些约束的动态金额命令**，否则旧版本会忽略金额限制。
 若回退至支持 `args` 但尚不支持 `suggestions` 的版本，先删除 `suggestions` 字段，否则严格解析会阻止命令执行。
+
+### 宝石历史与 CoreProtect
+
+#### 玩家公开历史
+
+给玩家或玩家权限组授予 `rulegems.history.public`，即可使用 `/rg history [页码] [玩家名]`，不会获得宝石管理或传送权限。拥有 `rulegems.history.audit` 或原有 `rulegems.admin` 的查询者始终查看完整即时审计，不受公开规则影响。两种权限同时存在时优先完整审计。
+
+```yaml
+history:
+  public:
+    delay: 24h
+    activities:
+      scatter: hide_coordinates
+      pickup: hide_coordinates
+      escape: hide_coordinates
+      place: hide_coordinates
+      break: hide_coordinates
+      redeem: full
+      revoke: hidden
+      full_set: full
+```
+
+`delay` 从活动发生时间计算，支持非负的 `s`、`m`、`h`、`d` 时长及小数，`0s` 表示立即公开。`full` 完全显示，`hide_coordinates` 隐藏完整位置（世界名、原／新坐标），保留其他已有字段，`hidden` 不显示。未列出的活动默认不公开；已有 `activities` 表按显式名单保留，默认值合并不会重新补入删掉的活动。`break` 为兼容的宝石破坏记录类型，当前正常取走使用 `pickup`。无效时长、活动名或显示方式会阻止加载／重载，失败重载保留原公开规则。
+
+公开查询先过滤延迟、活动与玩家，再计算页数和数量；玩家过滤按结构化操作者名称精确匹配，不区分大小写。新事件在完整的 `history/YYYY-MM.log` 之外，同时保存结构化的 `history/YYYY-MM.jsonl`；公开视图由字段生成，不通过删改日志文字来隐藏坐标。升级前的文字记录、损坏记录和无法识别的格式不会进入公开视图；旧完整审计仍可查询。完整日志不受显示设置影响，两种文件都应备份。降级后旧版本仍能读取 `.log`，不会使用 `.jsonl`。
+
+修改配置后执行 `/rg reload`。若查询期间权限或公开规则变化，查询结果不会继续发送，需重新查询。`full` 即使延迟也可能显示仍然有效的位置；CoreProtect 自身查询权限不受本公开视图控制，需要另行授权。
+
+散落、拾取和逃逸成功后都会写入 `history/YYYY-MM.log`，可用 `/rg history [页码] [玩家名]`（`rulegems.admin`）查看。记录包含时间、宝石类型与实例 UUID、世界和方块坐标；拾取和玩家死亡、丢弃、下线产生的散落还包含玩家名与 UUID。全量散落保留已放置宝石的原坐标；首次生成或从背包散落时没有原世界落位，原位置显示 `-`。失败、取消和候选位置重试不会生成成功记录。
+
+散落原因包括 `random_scatter`（随机生成／补充）、`full_scatter`（全量重散落）、`player_drop`（丢弃）、`death`（死亡）、`logout`（下线）、`custody_recovery`（走失回收）和 `admin_place`（管理员落位）。逃逸记录区分 `local`（局部移动）和 `global_fallback`（全局重新散落），同时记录原、新坐标，且不受 `gem_escape.broadcast` 开关影响。玩家过滤只匹配与该玩家有关的记录，系统逃逸记录请查不带玩家过滤的历史。
+
+安装并启用 CoreProtect 后自动连接，无需新增 RuleGems 配置；要求 CoreProtect API 7+ 且 API 已启用。连接通过提供方的 `getAPI()` 反射解析，不打包 CoreProtect API，不缓存跨重载的提供方。未安装、停用、不兼容或记录失败时，宝石流转与 RuleGems 自身历史仍可使用；提供方异常或拒绝记录会写控制台提示。
+
+- `block` 模式：散落写方块放置，拾取按玩家名写方块移除，逃逸在原、新位置分别写移除与放置；系统操作使用 `#rulegems-scatter`、`#rulegems-escape`、`#rulegems-recollect` 标识。普通玩家放置仍由 CoreProtect 自身监听；成功拾取由插件完成后取消原版破坏，避免重复记录。
+- `proximity_display` 模式：宝石坐标实际为空气，因此记录该坐标的交互（`a:click`），不伪造实体方块的放置／移除。用 `/co lookup t:1d r:10 a:click` 查看附近记录，完整事件类型、UUID 和移动坐标请看 `/rg history`。
+- 实体方块可使用 `/co i` 检查原、新位置，或在附近用 `/co lookup t:1d r:10 u:#rulegems-escape` 查询逃逸。重载和显示实体的显隐不会被记为新的散落。新记录只覆盖升级后的操作，不补写过去未记录的事件。
+
+CoreProtect 回滚只能恢复世界方块，不会回滚 RuleGems 的 UUID、持有者或权限状态；这些记录用于追查，不能靠回滚方块恢复宝石归属。
 
 ### 宝石表现模式
 

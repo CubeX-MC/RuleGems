@@ -23,12 +23,15 @@ class GemScatterService(
     private val resetOwnershipStateAction: Runnable?,
     private val saveAction: Runnable,
 ) {
-    fun scatterGems() {
+    fun scatterGems() = scatterGems(GemPlacementContext("full_scatter"))
+
+    fun scatterGems(context: GemPlacementContext) {
         placementManager.resetEscapeStateForScatter()
         languageManager.logMessage("scatter_start")
         var scatteredCount = 0
 
         val placedSnapshot: Map<Location, UUID> = stateManager.snapshotPlacedGems()
+        val previousLocations = placedSnapshot.entries.associate { it.value to it.key.clone() }
         val keySnapshot: Map<UUID, String> = stateManager.snapshotGemKeys()
         for ((location, gemId) in placedSnapshot) {
             placementManager.unplaceRuleGem(location, gemId)
@@ -58,7 +61,8 @@ class GemScatterService(
                     val normalizedKey = definition.gemKey.lowercase(Locale.ROOT)
                     val gemId = reusableIds[normalizedKey]?.pollFirst() ?: UUID.randomUUID()
                     stateManager.setGemKey(gemId, definition.gemKey)
-                    placementManager.randomPlaceGem(gemId)
+                    val origin = previousLocations[gemId]
+                    placementManager.randomPlaceGem(gemId, context.copy(origin = origin))
                     sampleGemIds.putIfAbsent(definition, gemId)
                     scatteredCount++
                 }

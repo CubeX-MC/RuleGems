@@ -72,4 +72,31 @@ class HistoryLoggerTest {
         assertTrue(lines.get(0).contains("权力"));
         assertFalse(lines.get(0).contains("§"));
     }
+
+    @Test
+    void lifecycleHistoryContainsInstanceActorCoordinatesAndEscapeMode() {
+        Player player = mock(Player.class);
+        UUID playerId = UUID.randomUUID();
+        UUID gemId = UUID.randomUUID();
+        when(player.getName()).thenReturn("Angus");
+        when(player.getUniqueId()).thenReturn(playerId);
+        org.bukkit.World world = mock(org.bukkit.World.class);
+        when(world.getName()).thenReturn("world_nether");
+        var from = new org.bukkit.Location(world, -1.2, 64, 20);
+        var to = new org.bukkit.Location(world, 35, 80, -25);
+        history.logGemScatter(gemId, "fire", from, new GemPlacementContext("death", "Angus", playerId, null));
+        history.logGemPickup(player, gemId, "fire", from);
+        history.logGemEscape(gemId, "fire", from, to, GemEscapeMode.LOCAL);
+        history.logGemEscape(gemId, "fire", to, from, GemEscapeMode.GLOBAL_FALLBACK);
+
+        var records = history.getRecentHistory(10);
+        assertEquals(4, records.size());
+        assertTrue(records.stream().allMatch(line -> line.contains(gemId.toString()) && line.contains("fire")));
+        assertTrue(records.get(0).contains("global_fallback"));
+        assertTrue(records.get(1).contains("world_nether (-2, 64, 20)"));
+        assertTrue(records.get(1).contains("world_nether (35, 80, -25)"));
+        assertEquals(2, history.getPlayerHistoryPage("angus", 1, 10).getTotalCount());
+        assertTrue(records.get(2).contains(playerId.toString()));
+        assertTrue(records.get(3).contains("death"));
+    }
 }

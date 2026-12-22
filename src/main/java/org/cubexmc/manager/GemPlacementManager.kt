@@ -8,6 +8,7 @@ import org.bukkit.Sound
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
 import org.cubexmc.RuleGems
+import org.cubexmc.integration.CoreProtectBridge
 import org.cubexmc.model.ExecuteConfig
 import org.cubexmc.model.GemDefinition
 import org.cubexmc.utils.EffectUtils
@@ -40,6 +41,7 @@ class GemPlacementManager(
 ) {
     private var effectUtils: EffectUtils? = null
     private var saveCallback: Runnable? = null
+    private var historyLogger: HistoryLogger? = null
     private val random = Random()
     val presentationManager = GemPresentationManager(plugin, gameplayConfig, stateManager)
 
@@ -65,8 +67,14 @@ class GemPlacementManager(
         this.saveCallback = saveCallback
     }
 
-    fun placeRuleGem(loc: Location?, gemId: UUID?) {
-        placeRuleGemInternal(loc, gemId, ignoreLimit = false, allowRandomFallback = true)
+    fun setHistoryLogger(historyLogger: HistoryLogger?) {
+        this.historyLogger = historyLogger
+    }
+
+    fun placeRuleGem(loc: Location?, gemId: UUID?) = placeRuleGem(loc, gemId, GemPlacementContext("world_drop"))
+
+    fun placeRuleGem(loc: Location?, gemId: UUID?, context: GemPlacementContext) {
+        placeRuleGemInternal(loc, gemId, ignoreLimit = false, allowRandomFallback = true, context = context)
     }
 
     private fun placeRuleGemInternal(
@@ -74,6 +82,7 @@ class GemPlacementManager(
         gemId: UUID?,
         ignoreLimit: Boolean,
         allowRandomFallback: Boolean,
+        context: GemPlacementContext,
     ) {
         if (loc == null || gemId == null) return
         val base = loc.clone()
@@ -107,18 +116,18 @@ class GemPlacementManager(
                 //
                 // 需要把宝石约束在可玩区域内的只有"插件主动搬动"的场景（随机散落、逃逸），
                 // 那些路径走 boundsService，不经过这里。
-                if (!border.isInside(target) || target.blockY < world.minHeight || target.blockY > world.maxHeight) {
+                if (!border.isInside(target) || target.blockY !in world.minHeight..world.maxHeight) {
                     // 越界时只允许回退一次到随机放置。随机放置耗尽后会调用
                     // placeAtBoundsCenter（allowRandomFallback = false），因此不会再绕回这里，
                     // 避免"随机 -> 越界 -> 随机"的无界递归调度。
                     if (allowRandomFallback) {
-                        randomPlaceGem(gemId)
+                        randomPlaceGem(gemId, context)
                     } else {
-                        placeAtBoundsCenter(gemId)
+                        placeAtBoundsCenter(gemId, context)
                     }
                     return@regionRun
                 }
-                commitPlacement(gemId, target)
+                commitPlacement(gemId, target, context)
             },
             0L,
             -1L,
@@ -126,14 +135,20 @@ class GemPlacementManager(
     }
 
     /** 落位的公共尾段：解绑旧坐标、渲染、绑定、记录移动、存盘。必须在目标区域线程调用。 */
-    private fun commitPlacement(gemId: UUID, target: Location) {
+    private fun commitPlacement(gemId: UUID, target: Location, context: GemPlacementContext) {
         val oldLocation = stateManager.findLocationByGemId(gemId)
         if (oldLocation != null && !isSameBlock(oldLocation, target)) {
             unplaceRuleGem(oldLocation, gemId)
         }
-        presentationManager.renderPlacedGem(gemId, target, stateManager.getGemMaterial(gemId))
+        presentationManager.renderPlacedGem(
+            gemId, target, stateManager.getGemMaterial(gemId), CoreProtectBridge.SCATTER_ACTOR,
+        )
         stateManager.bindPlacedGem(target, gemId)
         recordGemMovement(gemId)
+        historyLogger?.logGemScatter(
+            gemId, stateManager.getGemKey(gemId) ?: "unknown", target,
+            if (context.origin == null) context.copy(origin = oldLocation) else context,
+        )
         savePlacementState()
     }
 
@@ -142,7 +157,7 @@ class GemPlacementManager(
      * 这里不再做任何可能触发回退的校验 —— 中心列按定义就在合法区域内，
      * 唯一的失败情形是完全没有配置范围，此时交给托管审计下一轮重试。
      */
-    private fun placeAtBoundsCenter(gemId: UUID) {
+    private fun placeAtBoundsCenter(gemId: UUID, context: GemPlacementContext) {
         val column = boundsService.centerColumn(gemId)
         if (column == null) {
             plugin.logger.severe(
@@ -159,6 +174,7 @@ class GemPlacementManager(
                 commitPlacement(
                     gemId,
                     Location(world, column.blockX.toDouble(), y.toDouble(), column.blockZ.toDouble()),
+                    context,
                 )
             },
             0L,
@@ -166,11 +182,13 @@ class GemPlacementManager(
         )
     }
 
-    fun unplaceRuleGem(loc: Location?, gemId: UUID?) {
-        unplaceRuleGemThen(loc, gemId, null)
+    fun unplaceRuleGem(loc: Location?, gemId: UUID?) = unplaceRuleGem(loc, gemId, CoreProtectBridge.RECOLLECT_ACTOR)
+
+    fun unplaceRuleGem(loc: Location?, gemId: UUID?, auditActor: String) {
+        unplaceRuleGemThen(loc, gemId, null, auditActor)
     }
 
-    private fun unplaceRuleGemThen(loc: Location?, gemId: UUID?, afterUnplace: Runnable?) {
+    private fun unplaceRuleGemThen(loc: Location?, gemId: UUID?, afterUnplace: Runnable?, auditActor: String) {
         if (loc == null) return
         val fLoc = toBlockLocation(loc) ?: return
         presentationManager.detachPlacedGem(gemId, fLoc)
@@ -179,7 +197,7 @@ class GemPlacementManager(
             plugin,
             fLoc,
             {
-                presentationManager.clearLocationIfUnoccupied(fLoc)
+                presentationManager.clearLocationIfUnoccupied(fLoc, auditActor)
                 afterUnplace?.run()
             },
             0L,
@@ -219,9 +237,13 @@ class GemPlacementManager(
                     unplaceRuleGem(oldLoc, gemId)
                 }
 
-                presentationManager.renderPlacedGem(gemId, t, mat)
+                presentationManager.renderPlacedGem(gemId, t, mat, CoreProtectBridge.SCATTER_ACTOR)
                 stateManager.bindPlacedGem(t, gemId)
                 recordGemMovement(gemId)
+                historyLogger?.logGemScatter(
+                    gemId, stateManager.getGemKey(gemId) ?: "unknown", t,
+                    GemPlacementContext("admin_place", origin = oldLoc),
+                )
                 savePlacementState()
             },
             0L,
@@ -229,7 +251,9 @@ class GemPlacementManager(
         )
     }
 
-    fun randomPlaceGem(gemId: UUID?) {
+    fun randomPlaceGem(gemId: UUID?) = randomPlaceGem(gemId, GemPlacementContext())
+
+    fun randomPlaceGem(gemId: UUID?, context: GemPlacementContext) {
         if (gemId == null) return
         stateManager.ensureGemKeyAssigned(gemId)
         if (boundsService.boundsFor(gemId) == null) {
@@ -243,13 +267,14 @@ class GemPlacementManager(
                     gemId,
                     ignoreLimit = true,
                     allowRandomFallback = false,
+                    context = context,
                 )
             } else {
                 plugin.logger.severe("Cannot place gem $gemId: no available world! Gem will be in unknown state")
             }
             return
         }
-        scheduleRandomAttempt(gemId, MAX_RANDOM_ATTEMPTS)
+        scheduleRandomAttempt(gemId, MAX_RANDOM_ATTEMPTS, context)
     }
 
     fun adoptPlayerPlacedGem(gemId: UUID?, location: Location?) {
@@ -268,16 +293,13 @@ class GemPlacementManager(
         )
     }
 
-    private fun scheduleRandomAttempt(gemId: UUID, attemptsLeft: Int) {
+    private fun scheduleRandomAttempt(gemId: UUID, attemptsLeft: Int, context: GemPlacementContext) {
+        val candidate = if (attemptsLeft <= 0) null else boundsService.randomColumn(gemId, random)
         if (attemptsLeft <= 0) {
             plugin.logger.warning("Random placement failed for gem $gemId, falling back to the bounds center")
-            placeAtBoundsCenter(gemId)
-            return
         }
-
-        val candidate = boundsService.randomColumn(gemId, random)
         if (candidate == null) {
-            placeAtBoundsCenter(gemId)
+            placeAtBoundsCenter(gemId, context)
             return
         }
         val world = candidate.world ?: return
@@ -288,7 +310,7 @@ class GemPlacementManager(
                 try {
                     val y = world.getHighestBlockYAt(candidate.blockX, candidate.blockZ) + 1
                     if (y < world.minHeight || y > world.maxHeight) {
-                        scheduleRandomAttempt(gemId, attemptsLeft - 1)
+                        scheduleRandomAttempt(gemId, attemptsLeft - 1, context)
                         return@regionRun
                     }
                     // 候选列由 boundsService 采样，按定义就在合法区域内，
@@ -298,9 +320,10 @@ class GemPlacementManager(
                         gemId,
                         ignoreLimit = true,
                         allowRandomFallback = false,
+                        context = context,
                     )
                 } catch (_: Throwable) {
-                    scheduleRandomAttempt(gemId, attemptsLeft - 1)
+                    scheduleRandomAttempt(gemId, attemptsLeft - 1, context)
                 }
             },
             0L,
@@ -498,6 +521,7 @@ class GemPlacementManager(
                                     request.gemId,
                                     target,
                                     stateManager.getGemMaterial(request.gemId),
+                                    CoreProtectBridge.ESCAPE_ACTOR,
                                 )
                                 stateManager.bindPlacedGem(target, request.gemId)
                                 committed = true
@@ -522,7 +546,7 @@ class GemPlacementManager(
                     // The UUID points at the destination before the old representation is cleared.
                     // Navigator sessions therefore never observe an unbound gem.
                     try {
-                        unplaceRuleGem(request.expectedLocation, request.gemId)
+                        unplaceRuleGem(request.expectedLocation, request.gemId, CoreProtectBridge.ESCAPE_ACTOR)
                     } catch (error: Throwable) {
                         plugin.logger.warning(
                             "Gem ${request.gemId} moved, but its old presentation cleanup failed: ${error.message}",
@@ -600,6 +624,10 @@ class GemPlacementManager(
 
     private fun handleEscapeSuccess(request: GemEscapeRequest, result: GemEscapeRelocationResult) {
         if (result.status != GemEscapeRelocationStatus.SUCCESS || result.newLocation == null) return
+        historyLogger?.logGemEscape(
+            request.gemId, stateManager.getGemKey(request.gemId) ?: "unknown",
+            request.expectedLocation, result.newLocation, request.mode,
+        )
         playEscapeEffects(request.expectedLocation, request.gemId)
         if (gameplayConfig.isGemEscapeBroadcast) {
             broadcastEscape(request.gemId, request.mode)

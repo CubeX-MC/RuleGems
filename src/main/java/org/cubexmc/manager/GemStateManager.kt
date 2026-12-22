@@ -857,7 +857,7 @@ class GemStateManager(
 
         if (trimmed.length >= 8 && !trimmed.contains(" ")) {
             for (id in gemUuidToKey.keys) {
-                if (id.toString().lowercase(Locale.getDefault()).startsWith(trimmed.lowercase(Locale.getDefault()))) {
+                if (id.toString().lowercase(Locale.ROOT).startsWith(trimmed.lowercase(Locale.ROOT))) {
                     return id
                 }
             }

@@ -121,6 +121,7 @@ class GemManager(
     fun setHistoryLogger(historyLogger: HistoryLogger?) {
         this.historyLogger = historyLogger
         permissionManager.setHistoryLogger(historyLogger)
+        placementManager.setHistoryLogger(historyLogger)
     }
 
     fun isGemIdToggledOff(playerId: UUID?, gemId: UUID?): Boolean {
@@ -384,9 +385,9 @@ class GemManager(
 
         stateManager.clearGemHolder(gemId)
         if (location != null && location.world != null) {
-            placementManager.placeRuleGem(location, gemId)
+            placementManager.placeRuleGem(location, gemId, GemPlacementContext("custody_recovery"))
         } else {
-            placementManager.randomPlaceGem(gemId)
+            placementManager.randomPlaceGem(gemId, GemPlacementContext("custody_recovery"))
         }
         saveGems()
         plugin.logger.info("Recovered stray gem $gemId back into the world.")
@@ -480,7 +481,9 @@ class GemManager(
 
         val gemId = stateManager.locationToGemUuid[block.location] ?: return
         when (pickupPlacedGem(player, gemId, block.location)) {
-            PickupResult.SUCCESS -> Unit
+            // The plugin has already transferred custody and clears the block itself.
+            // Cancel vanilla destruction so CoreProtect's MONITOR listener does not log it twice.
+            PickupResult.SUCCESS -> event.isCancelled = true
             PickupResult.INVENTORY_FULL,
             PickupResult.CANCELLED,
             PickupResult.INVALID,
@@ -527,7 +530,8 @@ class GemManager(
             inventory.addItem(stateManager.createRuleGem(gemId))
             stateManager.setGemHolder(gemId, player)
             placementManager.cancelEscape(gemId)
-            placementManager.unplaceRuleGem(currentLocation, gemId)
+            placementManager.unplaceRuleGem(currentLocation, gemId, player.name)
+            historyLogger?.logGemPickup(player, gemId, pickupKey, currentLocation)
             permissionManager.handleInventoryOwnershipOnPickup(player, gemId)
 
             val definition = stateManager.findGemDefinition(stateManager.getGemKey(gemId))
@@ -558,7 +562,9 @@ class GemManager(
         }
         for (gemId in gemIds) {
             stateManager.clearGemHolder(gemId)
-            placementManager.placeRuleGem(player.location, gemId)
+            placementManager.placeRuleGem(
+                player.location, gemId, GemPlacementContext("logout", player.name, player.uniqueId),
+            )
         }
     }
 
@@ -570,7 +576,7 @@ class GemManager(
         for (gemId in LinkedHashSet(stateManager.collectGemIds(item))) {
             stateManager.clearGemHolder(gemId)
             placementManager.triggerScatterEffects(gemId, loc, player.name)
-            placementManager.placeRuleGem(loc, gemId)
+            placementManager.placeRuleGem(loc, gemId, GemPlacementContext("player_drop", player.name, player.uniqueId))
         }
     }
 
@@ -592,7 +598,7 @@ class GemManager(
         for (gemId in gemIds) {
             stateManager.clearGemHolder(gemId)
             placementManager.triggerScatterEffects(gemId, deathLoc, player.name)
-            placementManager.placeRuleGem(deathLoc, gemId)
+            placementManager.placeRuleGem(deathLoc, gemId, GemPlacementContext("death", player.name, player.uniqueId))
         }
     }
 
@@ -608,12 +614,18 @@ class GemManager(
     fun revokeRedeemedPower(target: UUID, key: String): Int =
         permissionManager.revokeRedeemedPower(target, key, findGemDefinitionByKey(key))
 
-    fun scatterGems(): Boolean {
+    fun scatterGems(): Boolean = scatterGems(GemPlacementContext("full_scatter"))
+
+    fun scatterGems(sender: CommandSender): Boolean = scatterGems(
+        GemPlacementContext("full_scatter", sender.name, (sender as? Player)?.uniqueId),
+    )
+
+    private fun scatterGems(context: GemPlacementContext): Boolean {
         if (!globalOperationCoordinator.tryBegin(GlobalOperation.SCATTER)) {
             return false
         }
         return try {
-            scatterService.scatterGems()
+            scatterService.scatterGems(context)
             true
         } finally {
             globalOperationCoordinator.end(GlobalOperation.SCATTER)
@@ -690,12 +702,12 @@ class GemManager(
             if (!stateManager.isRuleGem(item)) continue
             val id = stateManager.getGemUUID(item)
             val key = stateManager.getGemKey(id)
-            if (key != null && !keyToGemId.containsKey(key.lowercase(Locale.getDefault()))) {
-                if (id != null) keyToGemId[key.lowercase(Locale.getDefault())] = id
+            if (key != null && !keyToGemId.containsKey(key.lowercase(Locale.ROOT))) {
+                if (id != null) keyToGemId[key.lowercase(Locale.ROOT)] = id
             }
         }
         for (definition in definitions) {
-            if (!keyToGemId.containsKey(definition.gemKey.lowercase(Locale.getDefault()))) return false
+            if (!keyToGemId.containsKey(definition.gemKey.lowercase(Locale.ROOT))) return false
         }
         for (definition in definitions) {
             val gid = keyToGemId[definition.gemKey.lowercase(Locale.ROOT)] ?: return false

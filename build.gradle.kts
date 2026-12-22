@@ -7,7 +7,7 @@ plugins {
     jacoco
 }
 
-version = "1.1.0"
+version = "1.1.1"
 description = "A Minecraft plugin that grants power through collecting gems"
 
 dependencies {

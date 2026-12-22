@@ -154,6 +154,33 @@ overworld_only:
 # 获得此 power 后，玩家可以任命其他玩家获得指定的职位
 # 被任命者将获得对应的 power 能力
 
+# 模板从上往下读取：被引用的模板要写在引用它的模板上面（侍从 → 骑士 → 国王）
+
+# 侍从（最底层，没有委任能力）
+squire:
+  effects:
+    - "SPEED"
+
+# 骑士 - 可任命侍从（形成权力树）
+knight:
+  permissions:
+    - "kingdom.knight"
+  effects:
+    - "DAMAGE_RESISTANCE"
+  # 骑士也可以任命下级
+  appoints:
+    squire:
+      display_name: "&e侍从"
+      max_count: 3
+      # 也可以直接内联定义 permissions/effects（无需引用其他模板）
+      power: squire
+      on_appoint:
+        - "console:broadcast &e%target% &7成为了 &e%player% &7的侍从"
+      on_revoke:
+        - "console:broadcast &e%target% &7不再是侍从"
+      appoint_sound: ENTITY_EXPERIENCE_ORB_PICKUP
+      revoke_sound: BLOCK_NOTE_BLOCK_BASS
+
 # 国王 - 可任命骑士和大臣
 king:
   permissions:
@@ -180,31 +207,6 @@ king:
         - "console:broadcast &e%player% &4任命 &e%target% &4为大臣！"
       on_revoke:
         - "console:broadcast &e%target% &c被免职！"
-
-# 骑士 - 可任命侍从（形成权力树）
-knight:
-  permissions:
-    - "kingdom.knight"
-  effects:
-    - "DAMAGE_RESISTANCE"
-  # 骑士也可以任命下级
-  appoints:
-    squire:
-      display_name: "&e侍从"
-      max_count: 3
-      # 也可以直接内联定义 permissions/effects（无需引用其他模板）
-      power: squire
-      on_appoint:
-        - "console:broadcast &e%target% &7成为了 &e%player% &7的侍从"
-      on_revoke:
-        - "console:broadcast &e%target% &7不再是侍从"
-      appoint_sound: ENTITY_EXPERIENCE_ORB_PICKUP
-      revoke_sound: BLOCK_NOTE_BLOCK_BASS
-
-# 侍从（最底层，没有委任能力）
-squire:
-  effects:
-    - "SPEED"
 
 # ==========================================
 # Appoint 定义方式示例（三种方式）

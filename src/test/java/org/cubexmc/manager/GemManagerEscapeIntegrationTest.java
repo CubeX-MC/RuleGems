@@ -234,6 +234,8 @@ class GemManagerEscapeIntegrationTest {
     void inventoryFullPickupStillReleasesEscapeTransition() {
         try (MockedConstruction<GemPlacementManager> construction = mockPlacementManager()) {
             GemManager manager = createManager();
+            HistoryLogger history = mock(HistoryLogger.class);
+            manager.setHistoryLogger(history);
             GemPlacementManager placementManager = construction.constructed().get(0);
             when(placementManager.tryBeginPickup(GEM_ID)).thenReturn(true);
 
@@ -257,6 +259,82 @@ class GemManagerEscapeIntegrationTest {
             pickupTransition.verify(placementManager).tryBeginPickup(GEM_ID);
             pickupTransition.verify(placementManager).endPickup(GEM_ID);
             verify(event).setCancelled(true);
+            verify(history, org.mockito.Mockito.never()).logGemPickup(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void successfulPickupLogsInstanceAndPlayerAndSuppressesVanillaDuplicate() {
+        var plugins = mock(org.bukkit.plugin.PluginManager.class);
+        mockedBukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+        World world = mock(World.class);
+        Location location = new Location(world, 8, 64, 8);
+        Block block = mock(Block.class);
+        when(block.getLocation()).thenReturn(location);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.firstEmpty()).thenReturn(0);
+        var item = mock(org.bukkit.inventory.ItemStack.class);
+        when(plugin.isEnabled()).thenReturn(true);
+
+        try (var stateConstruction = mockConstruction(GemStateManager.class, (state, context) -> {
+            when(state.getLocationToGemUuid()).thenReturn(Map.of(location, GEM_ID));
+            when(state.getGemLocation(GEM_ID)).thenReturn(location);
+            when(state.getGemKey(GEM_ID)).thenReturn("flight");
+            when(state.createRuleGem(GEM_ID)).thenReturn(item);
+        }); var construction = mockPlacementManager()) {
+            GemManager manager = createManager();
+            HistoryLogger history = mock(HistoryLogger.class);
+            manager.setHistoryLogger(history);
+            GemPlacementManager placement = construction.constructed().get(0);
+            when(placement.tryBeginPickup(GEM_ID)).thenReturn(true);
+            BlockBreakEvent event = mock(BlockBreakEvent.class);
+            manager.handleGemBlockBreak(player, block, event);
+
+            verify(history).logGemPickup(player, GEM_ID, "flight", location);
+            verify(placement).unplaceRuleGem(location, GEM_ID, "StateHolder");
+            verify(inventory).addItem(item);
+            verify(event).setCancelled(true);
+            verify(placement).endPickup(GEM_ID);
+        }
+    }
+
+    @Test
+    void cancelledPickupDoesNotWriteHistoryOrRemoveGem() {
+        var plugins = mock(org.bukkit.plugin.PluginManager.class);
+        mockedBukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.getArgument(0, org.cubexmc.event.GemPickupEvent.class).setCancelled(true);
+            return null;
+        }).when(plugins).callEvent(org.mockito.ArgumentMatchers.any());
+        World world = mock(World.class);
+        Location location = new Location(world, 8, 64, 8);
+        Block block = mock(Block.class);
+        when(block.getLocation()).thenReturn(location);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.firstEmpty()).thenReturn(0);
+
+        try (var stateConstruction = mockConstruction(GemStateManager.class, (state, context) -> {
+            when(state.getLocationToGemUuid()).thenReturn(Map.of(location, GEM_ID));
+            when(state.getGemLocation(GEM_ID)).thenReturn(location);
+            when(state.getGemKey(GEM_ID)).thenReturn("flight");
+        }); var construction = mockPlacementManager()) {
+            GemManager manager = createManager();
+            HistoryLogger history = mock(HistoryLogger.class);
+            manager.setHistoryLogger(history);
+            GemPlacementManager placement = construction.constructed().get(0);
+            when(placement.tryBeginPickup(GEM_ID)).thenReturn(true);
+            manager.handleGemBlockBreak(player, block, mock(BlockBreakEvent.class));
+
+            verify(history, org.mockito.Mockito.never()).logGemPickup(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+            verify(placement, org.mockito.Mockito.never()).unplaceRuleGem(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+            verify(placement).endPickup(GEM_ID);
         }
     }
 

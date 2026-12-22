@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.cubexmc.commands.sub.TransferReviewSubCommand
+import org.cubexmc.commands.sub.HistorySubCommand
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.mock
@@ -62,6 +63,9 @@ class CloudCommandManagerTest {
         val completer = ArgumentCaptor.forClass(TabCompleter::class.java)
         verify(pluginCommand).setTabCompleter(completer.capture())
         assertFalse(completer.value.onTabComplete(player, command, "rg", emptyArray())!!.contains("transfer-review"))
+        assertFalse(completer.value.onTabComplete(player, command, "rg", emptyArray())!!.contains("history"))
+        `when`(player.hasPermission(HistorySubCommand.PUBLIC)).thenReturn(true)
+        assertTrue(completer.value.onTabComplete(player, command, "rg", arrayOf(""))!!.contains("history"))
         `when`(player.hasPermission(TransferReviewSubCommand.REVIEW)).thenReturn(true)
         assertTrue(completer.value.onTabComplete(player, command, "rg", arrayOf(""))!!.contains("transfer-review"))
         assertEquals(

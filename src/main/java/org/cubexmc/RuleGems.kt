@@ -229,7 +229,7 @@ class RuleGems : CubexPlugin() {
             return
         }
 
-        if (server.pluginManager.getPlugin("Vault") != null) {
+        if (server.pluginManager.isPluginEnabled("Vault")) {
             try {
                 val rsp = server.servicesManager.getRegistration(Permission::class.java)
                 if (rsp != null) {
@@ -268,7 +268,6 @@ class RuleGems : CubexPlugin() {
             .addIf("features", { ::featureManager.isInitialized }) {
                 featureManager.reload()
                 configureAllowanceSourceLookups()
-                RuleGemsDoctor(this).logWarnings()
             }
             .add("economy") {
                 economyProvider = VaultTransfers.hook(this)
@@ -317,6 +316,8 @@ class RuleGems : CubexPlugin() {
             Runnable { refreshAllowedCommandProxies() },
         )
         val result = coordinator.reload()
+        // Startup logs the same findings itself, once every integration is known.
+        if (result == ReloadResult.SUCCESS) RuleGemsDoctor(this).logWarnings()
         val report = coordinator.report
         if (report != null && report.failures().none { it.stage() == "load" }) {
             lastReloadReport = report

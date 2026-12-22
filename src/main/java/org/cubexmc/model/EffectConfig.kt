@@ -45,7 +45,7 @@ class EffectConfig(
             if (effectType == null) return "Unknown"
             val words = effectType.name.replace("_", " ").split(" ")
             val name = words.joinToString(" ") { word ->
-                if (word.isEmpty()) word else word.substring(0, 1).uppercase(Locale.getDefault()) + word.substring(1).lowercase(Locale.getDefault())
+                word.take(1).uppercase(Locale.ROOT) + word.drop(1).lowercase(Locale.ROOT)
             }
             val level = toRomanNumeral(amplifier + 1)
             return "$name $level".trim()

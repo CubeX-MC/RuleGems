@@ -1,6 +1,7 @@
 package org.cubexmc.manager
 
 import org.bukkit.entity.Player
+import org.bukkit.Location
 import org.cubexmc.RuleGems
 import org.cubexmc.core.CubexText
 import java.io.File
@@ -11,6 +12,9 @@ import java.time.format.DateTimeFormatter
 import java.nio.charset.StandardCharsets
 import java.nio.file.StandardOpenOption
 import java.util.Locale
+import java.util.UUID
+import java.time.Instant
+import java.time.ZoneId
 
 class HistoryLogger(
     private val plugin: RuleGems,
@@ -80,7 +84,7 @@ class HistoryLogger(
             message = buildFallbackRedeem(player, gemKey, gemDisplayName, permissions, vaultGroup, previousOwner)
         }
 
-        writeLog("[$timestamp] $message")
+        writeEvent("[$timestamp] $message", "redeem", placeholders)
     }
 
     fun logPermissionRevoke(
@@ -134,7 +138,7 @@ class HistoryLogger(
             message = buildFallbackRevoke(playerUuid, playerName, gemKey, gemDisplayName, permissions, vaultGroup, reason)
         }
 
-        writeLog("[$timestamp] $message")
+        writeEvent("[$timestamp] $message", "revoke", placeholders)
     }
 
     fun logFullSetRedeem(player: Player, gemCount: Int, permissions: List<String>?, previousFullSetOwner: String?) {
@@ -172,13 +176,14 @@ class HistoryLogger(
             message = buildFallbackFullSet(player, gemCount, permissions, previousFullSetOwner)
         }
 
-        writeLog("[$timestamp] $message")
+        writeEvent("[$timestamp] $message", "full_set", placeholders)
     }
 
     fun logGemPlace(player: Player, gemKey: String, location: String) {
         val timestamp = LocalDateTime.now().format(dateFormat)
         val placeholders = mapOf(
             "player" to player.name,
+            "player_uuid" to player.uniqueId.toString(),
             "gem_key" to gemKey,
             "location" to location,
         )
@@ -186,13 +191,14 @@ class HistoryLogger(
         if (message.isEmpty()) {
             message = buildFallbackPlace(player, gemKey, location)
         }
-        writeLog("[$timestamp] $message")
+        writeEvent("[$timestamp] $message", "place", placeholders)
     }
 
     fun logGemBreak(player: Player, gemKey: String, location: String) {
         val timestamp = LocalDateTime.now().format(dateFormat)
         val placeholders = mapOf(
             "player" to player.name,
+            "player_uuid" to player.uniqueId.toString(),
             "gem_key" to gemKey,
             "location" to location,
         )
@@ -200,8 +206,52 @@ class HistoryLogger(
         if (message.isEmpty()) {
             message = buildFallbackBreak(player, gemKey, location)
         }
-        writeLog("[$timestamp] $message")
+        writeEvent("[$timestamp] $message", "break", placeholders)
     }
+
+    fun logGemScatter(gemId: UUID, gemKey: String, location: Location, context: GemPlacementContext) {
+        logGemActivity(
+            "scatter", gemId, gemKey, location, context,
+        )
+    }
+
+    fun logGemPickup(player: Player, gemId: UUID, gemKey: String, location: Location) {
+        logGemActivity(
+            "pickup", gemId, gemKey, null, GemPlacementContext("pickup", player.name, player.uniqueId, location),
+        )
+    }
+
+    fun logGemEscape(gemId: UUID, gemKey: String, from: Location, to: Location, mode: GemEscapeMode) {
+        logGemActivity(
+            "escape", gemId, gemKey, to, GemPlacementContext(mode.name.lowercase(Locale.ROOT), origin = from),
+        )
+    }
+
+    private fun logGemActivity(
+        action: String,
+        gemId: UUID,
+        gemKey: String,
+        to: Location?,
+        context: GemPlacementContext,
+    ) {
+        val playerName = context.playerName
+        val playerUuid = context.playerUuid
+        val reason = context.reason
+        val from = context.origin
+        val placeholders = mapOf(
+            "gem_uuid" to gemId.toString(), "gem_key" to gemKey,
+            "player" to playerName, "player_uuid" to (playerUuid?.toString() ?: "-"),
+            "from" to formatLocation(from), "to" to formatLocation(to), "reason" to reason,
+        )
+        val message = formatHistoryMessage("history.$action.entry", placeholders).ifEmpty {
+            "[Gem $action] Player: $playerName (${placeholders["player_uuid"]}) | Gem: $gemKey ($gemId) " +
+                "| From: ${placeholders["from"]} | To: ${placeholders["to"]} | Reason: $reason"
+        }
+        writeEvent("[${LocalDateTime.now().format(dateFormat)}] $message", action, placeholders)
+    }
+
+    private fun formatLocation(location: Location?): String = if (location == null) "-" else
+        "${location.world?.name ?: "unknown"} (${location.blockX}, ${location.blockY}, ${location.blockZ})"
 
     private fun formatHistoryMessage(key: String, placeholders: Map<String, String>?): String {
         val manager = languageManager ?: return ""
@@ -282,21 +332,67 @@ class HistoryLogger(
         "§c[Gem Broken] Player: " + player.name + " | Gem: " + gemKey + " | Location: " + location
 
     @Synchronized
-    private fun writeLog(logEntry: String) {
-        val fileName = LocalDateTime.now().format(fileNameFormat) + ".log"
-        val logFile = File(logsDirectory, fileName)
+    private fun writeEvent(logEntry: String, activity: String, placeholders: Map<String, String>) {
+        val record = HistoryRecord(
+            activity, System.currentTimeMillis(),
+            placeholders.filterKeys { it !in HistoryRecord.COORDINATE_KEYS },
+            placeholders.filterKeys { it in HistoryRecord.COORDINATE_KEYS },
+        )
+        val fileName = LocalDateTime.now().format(fileNameFormat)
+        // Publish the public-view source only after the complete audit entry was written.
+        if (writeLine(File(logsDirectory, "$fileName.log"), cleanLine(logEntry))) {
+            writeLine(File(logsDirectory, "$fileName.jsonl"), record.encode())
+        }
+    }
 
+    private fun writeLine(logFile: File, entry: String): Boolean {
         try {
             Files.newBufferedWriter(
                 logFile.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND,
             ).use { writer ->
-                val cleanEntry = logEntry.replace(Regex("§[0-9a-fk-or]"), "")
-                writer.write(cleanEntry)
+                writer.write(entry)
                 writer.newLine()
             }
+            return true
         } catch (e: IOException) {
-            plugin.logger.warning("Failed to write history log: " + e.message)
+            plugin.logger.warning("Failed to write history log ${logFile.name}: " + e.message)
+            return false
         }
+    }
+
+    private fun cleanLine(value: String): String = value.replace(Regex("§[0-9a-fk-or]"), "")
+        .replace('\n', ' ').replace('\r', ' ')
+
+    @Synchronized
+    fun getPublicHistoryPage(
+        page: Int,
+        pageSize: Int,
+        policy: PublicHistoryPolicy,
+        playerName: String?,
+        nowMillis: Long,
+    ): HistoryPage {
+        val cutoff = nowMillis - policy.delayMillis
+        return reader.readMapped(page, pageSize, ".jsonl") { line ->
+            val record = HistoryRecord.decode(line)
+            if (record == null || record.occurredAt > cutoff || !record.matchesPlayer(playerName)) {
+                null
+            } else {
+                renderPublicRecord(record, policy.visibility(record.activity))
+            }
+        }
+    }
+
+    private fun renderPublicRecord(record: HistoryRecord, mode: HistoryVisibility): String? {
+        if (mode == HistoryVisibility.HIDDEN) return null
+        val hidden = languageManager?.getMessage("history.public.coordinates_hidden") ?: "[coordinates hidden]"
+        val coordinates = if (mode == HistoryVisibility.FULL) record.coordinates else
+            record.coordinates.mapValues { hidden }
+        val placeholders = record.fields + coordinates
+        val key = "history.${record.activity}.entry"
+        val formatted = formatHistoryMessage(key, placeholders).takeUnless { it.isEmpty() || it == key }
+            ?: ("[Gem ${record.activity}] " + placeholders.entries.joinToString(" | ") { "${it.key}: ${it.value}" })
+        val timestamp = LocalDateTime.ofInstant(Instant.ofEpochMilli(record.occurredAt), ZoneId.systemDefault())
+        return cleanLine("[${timestamp.format(dateFormat)}] $formatted")
     }
 
     @Synchronized

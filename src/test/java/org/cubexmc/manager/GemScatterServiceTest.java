@@ -69,7 +69,8 @@ class GemScatterServiceTest {
     void scatterClearsOldStateAndRecreatesConfiguredGems() {
         UUID existingGem = UUID.fromString("10000000-0000-0000-0000-000000000001");
         UUID existingIce = UUID.fromString("10000000-0000-0000-0000-000000000002");
-        Location existingLoc = mock(Location.class);
+        org.bukkit.World world = mock(org.bukkit.World.class);
+        Location existingLoc = new Location(world, 8, 65, 8);
         Map<Location, UUID> snapshot = new HashMap<>();
         snapshot.put(existingLoc, existingGem);
         when(stateManager.snapshotPlacedGems()).thenReturn(snapshot);
@@ -96,7 +97,8 @@ class GemScatterServiceTest {
         when(ice.getOnScatter()).thenReturn(null);
         when(gemParser.getGemDefinitions()).thenReturn(Arrays.asList(fire, ice));
 
-        service.scatterGems();
+        UUID admin = UUID.randomUUID();
+        service.scatterGems(new GemPlacementContext("full_scatter", "Angus", admin, null));
 
         InOrder escapeResetOrder = inOrder(placementManager, languageManager);
         escapeResetOrder.verify(placementManager).resetEscapeStateForScatter();
@@ -108,7 +110,11 @@ class GemScatterServiceTest {
         verify(resetOwnershipStateAction, times(1)).run();
         verify(stateManager, times(3)).setGemKey(any(UUID.class), any(String.class));
         ArgumentCaptor<UUID> placedIds = ArgumentCaptor.forClass(UUID.class);
-        verify(placementManager, times(3)).randomPlaceGem(placedIds.capture());
+        ArgumentCaptor<GemPlacementContext> contexts = ArgumentCaptor.forClass(GemPlacementContext.class);
+        verify(placementManager, times(3)).randomPlaceGem(placedIds.capture(), contexts.capture());
+        assertTrue(contexts.getAllValues().stream().allMatch(context -> context.getReason().equals("full_scatter")));
+        assertTrue(contexts.getAllValues().stream().allMatch(context -> context.getPlayerUuid().equals(admin)));
+        assertEquals(existingLoc, contexts.getAllValues().get(placedIds.getAllValues().indexOf(existingGem)).getOrigin());
         assertTrue(placedIds.getAllValues().contains(existingGem));
         assertTrue(placedIds.getAllValues().contains(existingIce));
         assertEquals(3, placedIds.getAllValues().stream().distinct().count());
@@ -128,7 +134,7 @@ class GemScatterServiceTest {
 
         verify(placementManager).resetEscapeStateForScatter();
         verify(stateManager, never()).setGemKey(any(UUID.class), any(String.class));
-        verify(placementManager, never()).randomPlaceGem(any(UUID.class));
+        verify(placementManager, never()).randomPlaceGem(any(UUID.class), any(GemPlacementContext.class));
         verify(languageManager).logMessage(eq("gems_scattered"), anyMap());
         verify(saveAction).run();
     }

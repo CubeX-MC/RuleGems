@@ -70,6 +70,7 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
 
     override fun reload() {
         prepare()
+        plugin.logger.info("Loaded " + appointDefinitions.size + " appoint definitions.")
         stopConditionRefreshTask()
         restoreOnlinePlayersPermissions()
         startConditionRefreshTask()
@@ -99,13 +100,6 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
         conditionRefreshInterval = config.getInt("condition_refresh_interval", 30)
 
         registerAppointDefinitionsFromGems()
-
-        if (enabled && appointDefinitions.isEmpty()) {
-            plugin.logger.warning(
-                "Appoint feature is enabled but no appoint definitions were loaded. Define appoints in gems/*.yml or powers/*.yml.",
-            )
-        }
-        plugin.logger.info("Loaded " + appointDefinitions.size + " appoint definitions.")
     }
 
     /**
@@ -462,7 +456,7 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
     private fun playSoundNow(player: Player, soundName: String?) {
         if (soundName.isNullOrEmpty()) return
         try {
-            val sound = Sound.valueOf(soundName.uppercase(Locale.getDefault()))
+            val sound = Sound.valueOf(soundName.uppercase(Locale.ROOT))
             player.playSound(player.location, sound, 1.0f, 1.0f)
         } catch (_: IllegalArgumentException) {
         }

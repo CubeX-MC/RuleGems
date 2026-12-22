@@ -33,8 +33,8 @@ class GemStatusView(
 
         val entries = ArrayList(stateManager.allGemUuidsAndKeys)
         entries.sortWith { first, second ->
-            val firstKey = first.value?.lowercase(Locale.getDefault()) ?: ""
-            val secondKey = second.value?.lowercase(Locale.getDefault()) ?: ""
+            val firstKey = first.value?.lowercase(Locale.ROOT) ?: ""
+            val secondKey = second.value?.lowercase(Locale.ROOT) ?: ""
             val comparison = firstKey.compareTo(secondKey)
             if (comparison != 0) comparison else first.key.toString().compareTo(second.key.toString())
         }

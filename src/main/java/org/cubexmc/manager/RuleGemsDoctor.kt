@@ -97,7 +97,7 @@ class RuleGemsDoctor(private val plugin: RuleGems) {
         if (appointFeature != null && appointFeature.isEnabled) {
             val appointCount = appointFeature.getAppointDefinitions().size
             if (appointCount == 0) {
-                entries.add(Entry(Severity.WARNING, localized("委任功能已启用，但没有任何职位定义。", "Appoint feature is enabled, but no roles are defined.")))
+                entries.add(Entry(Severity.WARNING, appointWithoutRoles()))
             } else {
                 entries.add(Entry(Severity.OK, localized("可委任职位数量: ", "Available appoint roles: ") + appointCount))
             }
@@ -122,6 +122,13 @@ class RuleGemsDoctor(private val plugin: RuleGems) {
 
         return entries
     }
+
+    private fun appointWithoutRoles(): String = localized(
+        "委任功能已启用，但没有任何职位定义。请在宝石引用的 power 模板里写 appoints（见 powers.yml 的 king），" +
+            "或在 features/appoint.yml 里关闭它。",
+        "The appoint feature is enabled, but no roles are defined. Add appoints to a power template " +
+            "that a gem uses (see king in powers.yml), or switch the feature off in features/appoint.yml.",
+    )
 
     private fun inspectGemInstanceCounts(entries: MutableList<Entry>, gemDefinitions: List<GemDefinition>?) {
         if (plugin.gemManager == null || gemDefinitions.isNullOrEmpty()) {

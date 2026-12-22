@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Help, usage and typo correction (2026-12-22)**: `/rg help [command]` lists only what the sender may run, players can click a line to fill it in, a wrong argument shows the usage of that one command, and a mistyped subcommand gets one suggestion. Command names and permission nodes are unchanged.
+- On servers the Cloud command library does not support yet (seen on Minecraft 26.4.1), startup logs one INFO line instead of a list of warnings and uses the built-in Bukkit commands.
+- Potion effects renamed in Minecraft 1.20.5 also resolve on older servers. The bundled `STRENGTH` effect was silently missing there.
+- `powers.yml` lists templates before the ones that refer to them, and an unknown template reference is reported by name. Existing files are not rewritten; how templates are loaded is unchanged.
+- `/rg doctor` and the startup log explain what to do when appointments are enabled but no role is defined.
+- Checked on Paper 26.4.1 build 83 (alpha), 26.1.2, 1.21.11 and 1.20.1: enable, a set of console commands, reload and shutdown.
+
+## 1.1.1 (2026-10-12)
+
+- Record successful scatter, pickup, and escape operations with gem identity,
+  actor details and locations; escape history is independent of broadcasts.
+- Connect optionally to CoreProtect API 7+ for physical block changes or
+  display-location interactions without a packaged provider API.
+- Add delayed public history with per-activity full / hide_coordinates / hidden
+  policies. Public access is separately granted through `rulegems.history.public`;
+  audit access remains immediate and complete through `rulegems.history.audit`
+  or the existing admin permission.
+- Keep full text audit logs and add schema-versioned JSONL records for safe
+  coordinate masking; legacy text remains audit-only. Filter before pagination,
+  preserve explicit activity allowlists on upgrade, and recheck access before
+  delivering asynchronous history results.
+
 - Persist transfer retry guards and add permission-gated reconciliation commands;
   retain consumed uses after committed/uncertain outcomes, including later command failure.
 - Save appointment changes and revoke cooldowns before publishing; strictly load

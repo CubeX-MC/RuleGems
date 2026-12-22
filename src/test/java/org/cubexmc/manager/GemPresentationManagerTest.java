@@ -21,6 +21,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.EntityType;
 import org.cubexmc.RuleGems;
+import org.cubexmc.integration.CoreProtectBridge;
 import org.cubexmc.utils.SchedulerUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,48 @@ class GemPresentationManagerTest {
             manager.clearLocationIfUnoccupied(location);
 
             verify(block, times(2)).setType(Material.AIR);
+        }
+    }
+
+    @Test
+    void blockAuditUsesOriginalSnapshotAndSkipsCleanupOfReusedLocations() {
+        when(stateManager.getLocationToGemUuid()).thenReturn(new HashMap<>());
+        var oldState = org.mockito.Mockito.mock(org.bukkit.block.BlockState.class);
+        when(oldState.getType()).thenReturn(Material.DIAMOND_BLOCK);
+        try (var bridges = org.mockito.Mockito.mockConstruction(CoreProtectBridge.class,
+                (bridge, context) -> when(bridge.snapshot(block)).thenReturn(oldState))) {
+            GemPresentationManager manager = new GemPresentationManager(plugin, gameplayConfig, stateManager);
+            CoreProtectBridge bridge = bridges.constructed().get(0);
+            manager.clearLocationIfUnoccupied(location, "Angus");
+            InOrder order = inOrder(bridge, block);
+            order.verify(bridge).snapshot(block);
+            order.verify(block).setType(Material.AIR);
+            order.verify(bridge).logRemoval("Angus", oldState);
+            org.mockito.Mockito.clearInvocations(bridge, block);
+            stateManager.getLocationToGemUuid().put(location, gemId);
+            manager.clearLocationIfUnoccupied(location, "Angus");
+            org.mockito.Mockito.verifyNoInteractions(bridge, block);
+        }
+    }
+
+    @Test
+    void displayAuditUsesInteractionsAndReloadRendersProduceNoMovementRecords() {
+        when(stateManager.getLocationToGemUuid()).thenReturn(new HashMap<>());
+        when(gameplayConfig.getGemPresentationMode()).thenReturn(GemPresentationMode.PROXIMITY_DISPLAY);
+        var air = org.mockito.Mockito.mock(org.bukkit.block.BlockState.class);
+        when(air.getType()).thenReturn(Material.AIR);
+        try (var bridges = org.mockito.Mockito.mockConstruction(CoreProtectBridge.class,
+                (bridge, context) -> when(bridge.snapshot(block)).thenReturn(air));
+             var scheduler = mockStatic(SchedulerUtil.class)) {
+            GemPresentationManager manager = new GemPresentationManager(plugin, gameplayConfig, stateManager);
+            CoreProtectBridge bridge = bridges.constructed().get(0);
+            manager.renderPlacedGem(gemId, location, Material.DIAMOND_BLOCK);
+            org.mockito.Mockito.verifyNoInteractions(bridge);
+            manager.renderPlacedGem(gemId, location, Material.DIAMOND_BLOCK, CoreProtectBridge.ESCAPE_ACTOR);
+            manager.clearLocationIfUnoccupied(location, "Angus");
+            verify(bridge).logInteraction(CoreProtectBridge.ESCAPE_ACTOR, location);
+            verify(bridge).logInteraction("Angus", location);
+            verify(bridge, never()).logPlacement(org.mockito.ArgumentMatchers.anyString(), any(Block.class));
         }
     }
 }

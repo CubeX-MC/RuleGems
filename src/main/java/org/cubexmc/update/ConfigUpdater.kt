@@ -21,6 +21,7 @@ object ConfigUpdater {
 
     internal fun options(plugin: JavaPlugin): DefaultMergeOptions =
         DefaultMergeOptions.copyMissingKeys()
+            .preserveExistingSections("history.public.activities")
             .backupWith { file -> BackupHelper.createBackup(plugin, file) }
             .warnAboutCommentLoss(false)
             .failOnError(true)

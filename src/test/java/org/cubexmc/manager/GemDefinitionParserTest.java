@@ -4,9 +4,17 @@ import org.cubexmc.model.PowerStructure;
 import org.cubexmc.model.AllowedCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,6 +23,61 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GemDefinitionParserTest {
+
+    @Test
+    void bundledPowerTemplatesLoadWithoutWarningsAndPassTheirPowerOn(@TempDir Path folder) throws Exception {
+        Path powers = Files.createDirectories(folder.resolve("powers"));
+        try (InputStream bundled = getClass().getClassLoader().getResourceAsStream("powers/powers.yml")) {
+            Files.copy(bundled, powers.resolve("powers.yml"));
+        }
+        List<String> warnings = new ArrayList<>();
+        GemDefinitionParser parser = new GemDefinitionParser(recordingWarnings(warnings), null);
+
+        parser.loadPowerTemplates(folder.toFile());
+
+        // Potion effects need a running server; everything else must load silently.
+        assertEquals(List.of(), warnings.stream().filter(line -> !line.contains("potion effect")).toList());
+        PowerStructure knight = parser.getPowerTemplate("king").getAppoints().get("knight").getPowerStructure();
+        assertTrue(knight.getPermissions().contains("kingdom.knight"));
+    }
+
+    @Test
+    void aTemplateDefinedTooLateIsNamedTogetherWithTheRemedy(@TempDir Path folder) throws Exception {
+        Path powers = Files.createDirectories(folder.resolve("powers"));
+        Files.writeString(powers.resolve("powers.yml"), """
+                king:
+                  appoints:
+                    knight: {power: knight}
+                knight:
+                  permissions: [kingdom.knight]
+                """);
+        List<String> warnings = new ArrayList<>();
+
+        new GemDefinitionParser(recordingWarnings(warnings), null).loadPowerTemplates(folder.toFile());
+
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("define 'knight' above"), warnings.get(0));
+    }
+
+    private static Logger recordingWarnings(List<String> warnings) {
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        logger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                if (entry.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(entry.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() { }
+
+            @Override
+            public void close() { }
+        });
+        return logger;
+    }
 
     @Test
     void parsesYamlPlayerAndAmountSuggestionsWithoutRestrictingTypedValues() throws Exception {

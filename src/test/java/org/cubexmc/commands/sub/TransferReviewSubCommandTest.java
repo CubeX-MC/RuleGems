@@ -85,7 +85,7 @@ class TransferReviewSubCommandTest {
         when(plugin.getFeatureManager()).thenReturn(mock(org.cubexmc.features.FeatureManager.class));
         when(language.formatMessage(anyString(), anyMap())).thenReturn("");
         when(language.translateColorCodes(anyString())).thenReturn("");
-        var help = new org.cubexmc.commands.registrar.InfoCommandsRegistrar(plugin, gems, null,
+        var help = new org.cubexmc.commands.RuleGemsCommandHelp(plugin,
                 mock(org.cubexmc.manager.GameplayConfig.class), language);
         help.sendHelp(sender);
         verify(language, never()).formatMessage(eq("messages.command.help.transfer_review"), anyMap());

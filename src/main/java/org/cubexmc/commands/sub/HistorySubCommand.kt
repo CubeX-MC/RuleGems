@@ -11,10 +11,12 @@ import org.cubexmc.RuleGems
 import org.cubexmc.commands.SubCommand
 import org.cubexmc.manager.HistoryLogger
 import org.cubexmc.manager.LanguageManager
+import org.cubexmc.manager.PublicHistoryPolicy
 import org.cubexmc.core.CubexText
 import org.cubexmc.utils.SchedulerUtil
 import kotlin.math.ceil
 import kotlin.math.max
+import java.util.concurrent.TimeUnit
 
 /**
  * /rulegems history [page] [player]
@@ -23,50 +25,91 @@ class HistorySubCommand(
     private val plugin: RuleGems,
     private val languageManager: LanguageManager,
 ) : SubCommand {
-    override fun getPermission(): String = "rulegems.admin"
-
+    // Multiple alternative permissions are enforced here and in both command entry points.
     override fun execute(sender: CommandSender, args: Array<String>): Boolean {
+        if (!canView(sender)) {
+            languageManager.sendMessage(sender, "command.no_permission")
+            return true
+        }
         val historyLogger = plugin.historyLogger
         if (historyLogger == null) {
             languageManager.sendMessage(sender, "command.history.disabled")
-            return true
+        } else {
+            scheduleQuery(sender, args, historyLogger)
         }
+        return true
+    }
 
+    private fun queryRequest(sender: CommandSender, args: Array<String>): HistoryRequest {
         var page = 1
         var playerFilter: String? = null
 
         if (args.isNotEmpty()) {
-            if (isInteger(args[0])) {
-                page = max(1, args[0].toInt())
+            val number = args[0].toIntOrNull()
+            if (number != null) {
+                page = max(1, number)
             } else {
                 playerFilter = args[0]
             }
         }
         if (args.size > 1) {
-            if (playerFilter == null && !isInteger(args[1])) {
+            val number = args[1].toIntOrNull()
+            if (playerFilter == null && number == null) {
                 playerFilter = args[1]
-            } else if (isInteger(args[1])) {
-                page = max(1, args[1].toInt())
+            } else if (number != null) {
+                page = max(1, number)
             }
         }
 
-        val finalPage = page
-        val finalPlayerFilter = playerFilter
+        return HistoryRequest(page, playerFilter, canAudit(sender), plugin.gameplayConfig.publicHistoryPolicy)
+    }
+
+    private fun scheduleQuery(sender: CommandSender, args: Array<String>, historyLogger: HistoryLogger) {
+        val request = queryRequest(sender, args)
         SchedulerUtil.asyncRun(
             plugin,
             {
-                val historyPage = if (finalPlayerFilter != null) {
-                    historyLogger.getPlayerHistoryPage(finalPlayerFilter, finalPage, PAGE_SIZE)
+                val historyPage = if (!request.audit) {
+                    historyLogger.getPublicHistoryPage(
+                        request.page, PAGE_SIZE, request.policy, request.playerFilter, System.currentTimeMillis(),
+                    )
+                } else if (request.playerFilter != null) {
+                    historyLogger.getPlayerHistoryPage(request.playerFilter, request.page, PAGE_SIZE)
                 } else {
-                    historyLogger.getRecentHistoryPage(finalPage, PAGE_SIZE)
+                    historyLogger.getRecentHistoryPage(request.page, PAGE_SIZE)
                 }
-                SchedulerUtil.globalRun(plugin, { displayResult(sender, historyPage, finalPage, finalPlayerFilter) }, 0, -1)
+                SchedulerUtil.globalRun(
+                    plugin,
+                    { deliverResult(sender, historyPage, request) },
+                    0, -1,
+                )
             },
             0,
         )
 
-        return true
     }
+
+    private fun deliverResult(sender: CommandSender, page: HistoryLogger.HistoryPage, request: HistoryRequest) {
+        // Recheck permissions and policy before delivering an asynchronous result.
+        val accessChanged = !canView(sender) || (request.audit && !canAudit(sender))
+        val rulesChanged = !request.audit && request.policy != plugin.gameplayConfig.publicHistoryPolicy
+        if (accessChanged || rulesChanged) {
+            languageManager.sendMessage(sender, "command.history.access_changed")
+        } else {
+            if (!request.audit) languageManager.sendMessage(
+                sender, "command.history.public_notice",
+                mapOf("hours" to (request.policy.delayMillis.toDouble() / TimeUnit.HOURS.toMillis(1)).toString()),
+            )
+            displayResult(sender, page, request.page, request.playerFilter)
+        }
+    }
+
+    private data class HistoryRequest(
+        val page: Int,
+        val playerFilter: String?,
+        val audit: Boolean,
+        val policy: PublicHistoryPolicy,
+    )
 
     internal fun displayResult(
         sender: CommandSender,
@@ -219,19 +262,14 @@ class HistorySubCommand(
         return value
     }
 
-    private fun isInteger(value: String?): Boolean {
-        if (value.isNullOrEmpty()) {
-            return false
-        }
-        return try {
-            value.toInt()
-            true
-        } catch (_: NumberFormatException) {
-            false
-        }
-    }
-
     companion object {
+        const val PUBLIC = "rulegems.history.public"
+        const val AUDIT = "rulegems.history.audit"
+        const val LEGACY_ADMIN = "rulegems.admin"
         private const val PAGE_SIZE = 5
+
+        fun canAudit(sender: CommandSender): Boolean = sender.hasPermission(AUDIT) || sender.hasPermission(LEGACY_ADMIN)
+
+        fun canView(sender: CommandSender): Boolean = canAudit(sender) || sender.hasPermission(PUBLIC)
     }
 }

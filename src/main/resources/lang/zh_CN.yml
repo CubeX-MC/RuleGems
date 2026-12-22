@@ -16,8 +16,6 @@ messages:
     rulers_status: "<green><prefix> 当前的权力持有者是: <yellow><player>"
     no_rulers: "<red><prefix> 当前没有权力持有者！"
     scatter_success: "<green><prefix> 权力被收回，宝石已散落！"
-    unknown_subcommand: "<yellow><prefix> 未知的子命令。用法: /rulegems \\<gui|profile|cabinet|place|tp|revoke|revoke-power|reload|rulers|gems|scatter|redeem|redeemall|history|setaltar|removealtar|appoint|dismiss|appointees|doctor|help>"
-    invalid_syntax: "<red><prefix> 无效的指令语法。"
     redeem:
       usage: "<red><prefix> 用法: /rulegems redeem（主手持宝石）"
       player_only: "<red><prefix> 只能玩家执行此命令！"
@@ -90,6 +88,13 @@ messages:
       not_found: "<prefix> <#E63946>找不到该待核账操作。"
       resolved: "<prefix> <#69DB7C>已记录操作 <operation> 的人工核账说明并解除保护。未修改余额或使用次数。"
       storage_failed: "<prefix> <#E63946>核账记录保存失败，重试保护保留。请检查控制台。"
+    guide:
+      unknown: "<red><prefix> 没有 <yellow>/rg <input> <red>这条指令。"
+      did_you_mean: "<gray>你是不是想输入 <yellow><command><gray>？"
+      usage: "<yellow><prefix> 这条指令还缺参数，或参数不对。用法："
+      click_hint: "<gray>点击填入 <yellow><command>"
+      page: "<gray>第 <page>/<pages> 页，下一页：<yellow><command>"
+      invalid_number: "<red><prefix> <yellow><input> <red>不是有效的数字。"
     help:
       transfer_review: "<yellow>/rg transfer-review list [page] <dark_gray>— <gray>查看待核账转账"
       transfer_resolve: "<yellow>/rg transfer-review resolve [UUID] [note] <dark_gray>— <gray>记录人工核账并解除重试保护"
@@ -120,6 +125,7 @@ messages:
       revoke: "<yellow>/rg revoke \\<playerName> <dark_gray>— <gray>收回玩家的宝石权力"
       scatter: "<yellow>/rg scatter <dark_gray>— <gray>重置并重新散落全部宝石"
       history: "<yellow>/rg history [页码] [玩家名] <dark_gray>— <gray>查看权限更迭历史"
+      history_public: "<yellow>/rg history [页码] [玩家名] <dark_gray>— <gray>查看延迟公开的宝石历史"
       setaltar: "<yellow>/rg setaltar \\<宝石key> <dark_gray>— <gray>在当前位置设置祭坛"
       removealtar: "<yellow>/rg removealtar \\<宝石key> <dark_gray>— <gray>移除祭坛位置"
       appointees: "<yellow>/rg appointees [权限集] <dark_gray>— <gray>查看全局被任命者列表"
@@ -166,6 +172,8 @@ messages:
       none: "  <gray>- 暂无被任命者"
       entry: "  <white>- <yellow><appointee> <gray>(由 <white><appointer> <gray>任命)"
     history:
+      public_notice: "<prefix> <gray>正在查看公开历史：仅包含 <yellow><hours> <gray>小时前的可公开记录，活动与位置按公开规则显示。"
+      access_changed: "<prefix> <#FFE066>历史权限或公开规则已变化，请重新执行查询。"
       disabled: "<red><prefix> 历史记录功能未启用。"
       no_records: "<yellow><prefix> 暂无历史记录。"
       no_player_records: "<yellow><prefix> 未找到玩家 <white><player> <yellow>的历史记录。"
@@ -462,6 +470,14 @@ logger:
     invalid_corners: "<prefix> <red>random_place_range 中的 corner1 或 corner2 配置无效。"
 
 history:
+  public:
+    coordinates_hidden: "[位置已隐藏]"
+  scatter:
+    entry: "<green>【宝石散落】 玩家: <player> (<player_uuid>) | 宝石: <gem_key> (<gem_uuid>) | 原位置: <from> | 新位置: <to> | 原因: <reason>"
+  pickup:
+    entry: "<yellow>【宝石拾取】 玩家: <player> (<player_uuid>) | 宝石: <gem_key> (<gem_uuid>) | 位置: <from>"
+  escape:
+    entry: "<gold>【宝石逃逸】 宝石: <gem_key> (<gem_uuid>) | 原位置: <from> | 新位置: <to> | 模式: <reason>"
   redeem:
     entry: "<yellow>【宝石兑换】 玩家: <player> (<player_uuid>) | 宝石: <gem_name> (<gem_key>)<previous_owner_section><permissions_section><vault_group_section>"
     previous_owner: " | 前任: <previous_owner>"

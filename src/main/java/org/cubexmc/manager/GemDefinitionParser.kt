@@ -9,13 +9,13 @@ import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.configuration.file.YamlConfiguration
-import org.bukkit.potion.PotionEffectType
 import org.cubexmc.model.AllowedCommand
 import org.cubexmc.model.AppointDefinition
 import org.cubexmc.model.EffectConfig
 import org.cubexmc.model.ExecuteConfig
 import org.cubexmc.model.GemDefinition
 import org.cubexmc.model.PowerCondition
+import org.cubexmc.model.PotionEffectNames
 import org.cubexmc.model.PowerStructure
 import org.cubexmc.model.RedeemIngredient
 import org.cubexmc.model.RedeemRecipe
@@ -101,7 +101,7 @@ class GemDefinitionParser(
         for (file in files) {
             if (file.isDirectory) {
                 loadPowerTemplatesFromFolder(file)
-            } else if (file.isFile && file.name.lowercase(Locale.getDefault()).endsWith(".yml")) {
+            } else if (file.isFile && file.name.lowercase(Locale.ROOT).endsWith(".yml")) {
                 loadPowerTemplatesFromFile(file)
             }
         }
@@ -190,7 +190,7 @@ class GemDefinitionParser(
         for (file in files) {
             if (file.isDirectory) {
                 loadGemsFromFolder(file)
-            } else if (file.isFile && file.name.lowercase(Locale.getDefault()).endsWith(".yml")) {
+            } else if (file.isFile && file.name.lowercase(Locale.ROOT).endsWith(".yml")) {
                 loadGemsFromFile(file)
             }
         }
@@ -352,7 +352,7 @@ class GemDefinitionParser(
     private fun parseMaterial(value: String?, fallback: Material): Material {
         if (value.isNullOrEmpty()) return fallback
         return try {
-            Material.valueOf(value.uppercase(Locale.getDefault()))
+            Material.valueOf(value.uppercase(Locale.ROOT))
         } catch (_: Exception) {
             fallback
         }
@@ -361,7 +361,7 @@ class GemDefinitionParser(
     private fun parseParticle(value: String?, fallback: Particle): Particle {
         if (value.isNullOrEmpty()) return fallback
         return try {
-            Particle.valueOf(value.uppercase(Locale.getDefault()))
+            Particle.valueOf(value.uppercase(Locale.ROOT))
         } catch (_: Exception) {
             fallback
         }
@@ -370,7 +370,7 @@ class GemDefinitionParser(
     private fun parseSound(value: String?, fallback: Sound): Sound {
         if (value.isNullOrEmpty()) return fallback
         return try {
-            Sound.valueOf(value.uppercase(Locale.getDefault()))
+            Sound.valueOf(value.uppercase(Locale.ROOT))
         } catch (_: Exception) {
             fallback
         }
@@ -497,7 +497,7 @@ class GemDefinitionParser(
         for (file in files) {
             if (file.isDirectory) {
                 collectLegacyFromYamlFolder(file, findings, gemFile)
-            } else if (file.isFile && file.name.lowercase(Locale.getDefault()).endsWith(".yml")) {
+            } else if (file.isFile && file.name.lowercase(Locale.ROOT).endsWith(".yml")) {
                 val yaml = YamlConfiguration.loadConfiguration(file)
                 for (key in yaml.getKeys(false)) {
                     val value = yaml.get(key)
@@ -635,7 +635,7 @@ class GemDefinitionParser(
                     if (command.startsWith("/")) {
                         command = command.substring(1)
                     }
-                    val commandLabel = command.split("\\s+".toRegex())[0].lowercase(Locale.getDefault())
+                    val commandLabel = command.split("\\s+".toRegex())[0].lowercase(Locale.ROOT)
                     val executeCommands = toStringList(executeObj)
                     val constraints = CommandArgumentParser.parse(entry, commandLabel, logger)
                     val usage = (entry["usage"] as? String)?.takeIf { it.isNotBlank() } ?: "/$commandLabel"
@@ -653,8 +653,8 @@ class GemDefinitionParser(
         if (effectsObj is List<*>) {
             for (entry in effectsObj) {
                 if (entry is String) {
-                    val typeName = entry.uppercase(Locale.getDefault()).trim()
-                    val type = PotionEffectType.getByName(typeName)
+                    val typeName = entry.uppercase(Locale.ROOT).trim()
+                    val type = PotionEffectNames.resolve(typeName)
                     if (type != null) {
                         effects.add(EffectConfig(type))
                     } else {
@@ -667,7 +667,7 @@ class GemDefinitionParser(
                         continue
                     }
 
-                    val type = PotionEffectType.getByName(typeName.uppercase(Locale.getDefault()).trim())
+                    val type = PotionEffectNames.resolve(typeName)
                     if (type == null) {
                         logger.warning("Unknown potion effect type: $typeName")
                         continue
@@ -713,6 +713,12 @@ class GemDefinitionParser(
         return effects
     }
 
+    /** Templates are read top to bottom, so a definition further down is not known yet. */
+    private fun warnUnknownTemplate(name: String) = logger.warning(
+        "Unknown power template '$name'; whatever refers to it grants nothing. Check the spelling in powers/*.yml, " +
+            "and define '$name' above the template that uses it.",
+    )
+
     fun parsePowerStructure(obj: Any?): PowerStructure {
         if (obj == null) return PowerStructure()
 
@@ -729,7 +735,7 @@ class GemDefinitionParser(
             return if (template != null) {
                 template.copy()
             } else {
-                logger.warning("Unknown power template: $templateName")
+                warnUnknownTemplate(templateName)
                 PowerStructure()
             }
         }
@@ -750,7 +756,7 @@ class GemDefinitionParser(
                     if (template != null) {
                         combined.merge(template)
                     } else {
-                        logger.warning("Unknown power template in list: $templateName")
+                        warnUnknownTemplate(templateName)
                     }
                 } else if (item is Map<*, *> || item is ConfigurationSection) {
                     val inline = parsePowerStructure(item)
@@ -909,7 +915,7 @@ class GemDefinitionParser(
                 val typeStr = stringOf(timeMap["type"])
                 try {
                     if (typeStr != null) {
-                        condition.timeType = PowerCondition.TimeType.valueOf(typeStr.uppercase(Locale.getDefault()))
+                        condition.timeType = PowerCondition.TimeType.valueOf(typeStr.uppercase(Locale.ROOT))
                     }
                 } catch (_: Exception) {
                 }
@@ -929,7 +935,7 @@ class GemDefinitionParser(
                 val modeStr = stringOf(worldMap["mode"])
                 try {
                     if (modeStr != null) {
-                        condition.worldMode = PowerCondition.WorldMode.valueOf(modeStr.uppercase(Locale.getDefault()))
+                        condition.worldMode = PowerCondition.WorldMode.valueOf(modeStr.uppercase(Locale.ROOT))
                     }
                 } catch (_: Exception) {
                 }

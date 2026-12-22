@@ -14,6 +14,7 @@ import org.cubexmc.core.hasFlag
 import org.cubexmc.core.setFlag
 import org.cubexmc.core.setUuid
 import org.cubexmc.RuleGems
+import org.cubexmc.integration.CoreProtectBridge
 import org.cubexmc.utils.SchedulerUtil
 import java.lang.reflect.Method
 import java.util.UUID
@@ -32,6 +33,7 @@ class GemPresentationManager(
     private val gameplayConfig: GameplayConfig,
     private val stateManager: GemStateManager,
 ) {
+    private val coreProtect = CoreProtectBridge(plugin)
     private val records: MutableMap<UUID, DisplayRecord> = ConcurrentHashMap()
     private val entityToGem: MutableMap<UUID, UUID> = ConcurrentHashMap()
     private val displayMarkerKey = NamespacedKey(plugin, "proximity_display")
@@ -83,11 +85,19 @@ class GemPresentationManager(
     }
 
     /** Must be called from the owning region for [location]. */
-    fun renderPlacedGem(gemId: UUID, location: Location, material: Material) {
+    fun renderPlacedGem(gemId: UUID, location: Location, material: Material) =
+        renderPlacedGem(gemId, location, material, null)
+
+    fun renderPlacedGem(gemId: UUID, location: Location, material: Material, auditActor: String?) {
         val target = toBlockLocation(location) ?: return
+        val before = if (auditActor != null) coreProtect.snapshot(target.block) else null
         if (gameplayConfig.gemPresentationMode != GemPresentationMode.PROXIMITY_DISPLAY) {
             removeRecord(gemId, target)
             target.block.type = material
+            if (auditActor != null) {
+                if (before != null) coreProtect.logRemoval(auditActor, before)
+                coreProtect.logPlacement(auditActor, target.block)
+            }
             return
         }
 
@@ -96,6 +106,10 @@ class GemPresentationManager(
         val previous = records.put(gemId, replacement)
         if (previous != null) {
             scheduleEntityRemoval(previous, false)
+        }
+        if (auditActor != null) {
+            if (before != null) coreProtect.logRemoval(auditActor, before)
+            coreProtect.logInteraction(auditActor, target)
         }
     }
 
@@ -111,10 +125,20 @@ class GemPresentationManager(
     }
 
     /** Must be called from the owning region for [location]. */
-    fun clearLocationIfUnoccupied(location: Location) {
+    fun clearLocationIfUnoccupied(location: Location) = clearLocationIfUnoccupied(location, null)
+
+    fun clearLocationIfUnoccupied(location: Location, auditActor: String?) {
         val target = toBlockLocation(location) ?: return
         if (!stateManager.locationToGemUuid.containsKey(target)) {
+            val before = if (auditActor != null) coreProtect.snapshot(target.block) else null
             target.block.type = Material.AIR
+            if (auditActor != null) {
+                if (before != null && !before.type.isAir) {
+                    coreProtect.logRemoval(auditActor, before)
+                } else if (gameplayConfig.gemPresentationMode == GemPresentationMode.PROXIMITY_DISPLAY) {
+                    coreProtect.logInteraction(auditActor, target)
+                }
+            }
         }
     }
 

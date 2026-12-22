@@ -1,6 +1,7 @@
 package org.cubexmc.commands.registrar
 
 import org.bukkit.entity.Player
+import org.incendo.cloud.permission.Permission
 import org.cubexmc.RuleGems
 import org.cubexmc.commands.RuleGemsCommandActor
 import org.cubexmc.commands.sub.HistorySubCommand
@@ -127,7 +128,7 @@ class AdminCommandsRegistrar(
                 .literal("scatter")
                 .permission("rulegems.admin")
                 .handler { ctx ->
-                    if (gemManager.scatterGems()) {
+                    if (gemManager.scatterGems(ctx.sender().sender())) {
                         languageManager.sendMessage(ctx.sender().sender(), "command.scatter_success")
                     } else {
                         languageManager.sendMessage(ctx.sender().sender(), "command.operation_busy")
@@ -228,7 +229,7 @@ class AdminCommandsRegistrar(
             manager.commandBuilder("rulegems", "rg")
                 .literal("revoke-power")
                 .permission("rulegems.revoke")
-                .required("rule", StringParser.stringParser())
+                .required("rule", StringParser.stringParser(), suggestionProviders.revokeRuleSuggestions())
                 .required("player_name", StringParser.stringParser(), suggestionProviders.onlinePlayerSuggestions())
                 .required("power", StringParser.stringParser(), suggestionProviders.gemKeySuggestions())
                 .handler { ctx ->
@@ -249,7 +250,10 @@ class AdminCommandsRegistrar(
         manager.command(
             manager.commandBuilder("rulegems", "rg")
                 .literal("history")
-                .permission("rulegems.admin")
+                .permission(Permission.anyOf(
+                    Permission.of(HistorySubCommand.PUBLIC), Permission.of(HistorySubCommand.AUDIT),
+                    Permission.of(HistorySubCommand.LEGACY_ADMIN),
+                ))
                 .optional("page", IntegerParser.integerParser(1))
                 .optional("player_name", StringParser.stringParser(), suggestionProviders.onlinePlayerSuggestions())
                 .handler { ctx ->

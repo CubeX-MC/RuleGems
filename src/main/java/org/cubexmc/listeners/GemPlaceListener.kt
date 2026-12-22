@@ -15,7 +15,8 @@ class GemPlaceListener(private val gemManager: GemManager) : Listener {
     // 关键点：必须 ignoreCancelled = false。
     //   领地/保护插件（Residence、Lands 等，通常在 NORMAL/HIGH 优先级）会在玩家无权限时取消
     //   BlockPlace/BlockBreak 事件。我们在 HIGHEST（即在它们之后）仍然接收该事件，并在
-    //   handleGemBlockPlace / handleGemBlockBreak 中针对"宝石交互"调用 setCancelled(false) 强制放行。
+    //   handleGemBlockPlace / handleGemBlockBreak 中针对"宝石交互"先强制放行。
+    //   拾取成功后由插件完成背包转移与方块移除，再取消原版破坏，避免重复掉落与 CoreProtect 重复记录。
     //   若改用 ignoreCancelled = true，被保护插件取消的事件将不再传到这里，宝石就无法在领地内拾取/放置。
     // 不使用 MONITOR：因为我们需要修改事件的取消状态，违反 MONITOR 的只读语义。
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)

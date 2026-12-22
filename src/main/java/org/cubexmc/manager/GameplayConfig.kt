@@ -23,6 +23,7 @@ import java.util.logging.Logger
  */
 class GameplayConfig {
     internal fun copyFrom(other: GameplayConfig) {
+        publicHistoryPolicy = other.publicHistoryPolicy
         isInventoryGrantsEnabled = other.isInventoryGrantsEnabled
         isRedeemEnabled = other.isRedeemEnabled
         isFullSetGrantsAllEnabled = other.isFullSetGrantsAllEnabled
@@ -70,6 +71,10 @@ class GameplayConfig {
     }
 
     // ==================== 授权策略 ====================
+    @Volatile
+    var publicHistoryPolicy: PublicHistoryPolicy = PublicHistoryPolicy.PRIVATE
+        private set
+
     var isInventoryGrantsEnabled = false
         private set
     var isRedeemEnabled = false
@@ -191,9 +196,11 @@ class GameplayConfig {
         logger: Logger?,
         cornerLoader: LocationLoader?,
     ) {
+        val historyPolicy = PublicHistoryPolicy.parse(config)
         // 授权策略
         val gp = config.getConfigurationSection("grant_policy")
         isInventoryGrantsEnabled = gp != null && gp.getBoolean("inventory_grants", false)
+        publicHistoryPolicy = historyPolicy
         isRedeemEnabled = gp == null || gp.getBoolean("redeem_enabled", true)
         isFullSetGrantsAllEnabled = gp == null || gp.getBoolean("full_set_grants_all", true)
         isPlaceRedeemEnabled = gp != null && gp.getBoolean("place_redeem_enabled", false)
