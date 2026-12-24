@@ -6,6 +6,7 @@ import org.bukkit.entity.Player
 import org.cubexmc.commands.SubCommand
 import org.cubexmc.manager.GemManager
 import org.cubexmc.manager.LanguageManager
+import org.cubexmc.manager.RedeemOutcome
 
 class RedeemSubCommand(
     private val gemManager: GemManager,
@@ -26,12 +27,11 @@ class RedeemSubCommand(
             languageManager.sendMessage(player, "command.redeem.not_a_gem")
             return true
         }
-        val ok = gemManager.redeemGemInHand(player)
-        if (!ok) {
-            languageManager.sendMessage(player, "command.redeem.failed")
-            return true
+        when (gemManager.redeemGemInHand(player)) {
+            RedeemOutcome.REDEEMED -> languageManager.sendMessage(player, "command.redeem.success")
+            RedeemOutcome.NOT_READY -> languageManager.sendMessage(player, "command.redeem.failed")
+            RedeemOutcome.REJECTED -> Unit
         }
-        languageManager.sendMessage(player, "command.redeem.success")
         return true
     }
 }

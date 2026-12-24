@@ -745,14 +745,54 @@ class GemAllowanceManagerTest {
         }
 
         @Test
-        void retainAppointmentAllowedCommandsRemovesInactiveSources() {
+        void suspendedAppointmentKeepsItsCountersButCannotBeUsed() {
+            Player player = mock(Player.class);
+            when(player.getUniqueId()).thenReturn(PLAYER_A);
+            PowerStructure policePower = createPowerWithCommand("cxjail", 2,
+                    List.of("console:cmi jail %arg1% appointed 5m"), 0);
+            manager.setAppointmentPowerLookup(key -> "police_power".equals(key) ? policePower : null);
+            manager.applyAppointmentAllowedCommands(player, "police_power", policePower, false);
+            GemAllowanceManager.ResolvedAllowance resolved = manager.resolveAllowedCommand(PLAYER_A, "cxjail");
+            assertTrue(manager.tryConsumeAllowed(PLAYER_A, resolved));
+
+            manager.syncAppointmentAllowedCommands(PLAYER_A, Set.of("police_power"), Set.of());
+
+            assertFalse(manager.hasAnyAllowed(PLAYER_A, "cxjail"));
+            assertNull(manager.resolveAllowedCommand(PLAYER_A, "cxjail"));
+            assertFalse(manager.tryConsumeAllowed(PLAYER_A, resolved));
+            assertFalse(manager.tryConsumeAllowed(PLAYER_A, "cxjail"));
+            assertEquals(0, manager.getRemainingAllowed(PLAYER_A, "cxjail"));
+            assertFalse(manager.getAvailableCommandLabels(PLAYER_A).contains("cxjail"));
+
+            manager.applyAppointmentAllowedCommands(player, "police_power", policePower, false);
+            manager.syncAppointmentAllowedCommands(PLAYER_A, Set.of("police_power"), Set.of("police_power"));
+
+            assertEquals(1, manager.getRemainingAllowed(PLAYER_A, "cxjail"));
+            assertTrue(manager.getAvailableCommandLabels(PLAYER_A).contains("cxjail"));
+        }
+
+        @Test
+        void syncDropsCountersOfAppointmentsThatEnded() {
             putAppointment(PLAYER_A, "police_power", "cxjail", 1);
             putAppointment(PLAYER_A, "scout_power", "cxfly", 1);
 
-            manager.retainAppointmentAllowedCommands(PLAYER_A, Set.of("police_power"));
+            manager.syncAppointmentAllowedCommands(PLAYER_A, Set.of("police_power"), Set.of("police_power"));
 
             assertTrue(manager.getPlayerAppointmentAllowedUses().get(PLAYER_A).containsKey("police_power"));
             assertFalse(manager.getPlayerAppointmentAllowedUses().get(PLAYER_A).containsKey("scout_power"));
+        }
+
+        @Test
+        void removeGlobalAllowedCommandsOnlyTouchesTheGlobalSource() {
+            putGlobal(PLAYER_A, "fly", 3);
+            putHeld(PLAYER_A, GEM_1, "heal", 1);
+
+            manager.removeGlobalAllowedCommands(PLAYER_A);
+            manager.removeGlobalAllowedCommands(null);
+
+            assertFalse(manager.hasAnyAllowed(PLAYER_A, "fly"));
+            assertTrue(manager.hasAnyAllowed(PLAYER_A, "heal"));
+            assertTrue(manager.isDirty());
         }
     }
 

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -120,8 +120,7 @@ class AppointFeatureTest {
                 .anyMatch(command -> "cxjail".equals(command.getLabel())));
         verify(allowanceManager).applyAppointmentAllowedCommands(eq(appointee), eq("guard"),
                 any(PowerStructure.class), eq(false));
-        verify(allowanceManager).retainAppointmentAllowedCommands(eq(APPOINTEE_ID),
-                argThat(active -> active.contains("guard")));
+        verify(allowanceManager).syncAppointmentAllowedCommands(APPOINTEE_ID, Set.of("guard"), Set.of("guard"));
     }
 
     @Test
@@ -146,6 +145,20 @@ class AppointFeatureTest {
     }
 
     @Test
+    void dismissingAnOfflineAppointeeQueuesWhatACrashMayHaveLeftBehind() throws Exception {
+        Player appointer = mockPlayer(APPOINTER_ID, "Ruler");
+        Player appointee = mockPlayer(APPOINTEE_ID, "Knight");
+        when(appointer.hasPermission("rulegems.appoint.guard")).thenReturn(true);
+        appointDefinitions(feature).put("guard",
+                createDefinition("guard", List.of("perm.guard"), List.of("guards"), List.of(), Map.of()));
+        assertTrue(feature.appoint(appointer, appointee, "guard"));
+
+        assertTrue(feature.dismiss(appointer, APPOINTEE_ID, "guard"));
+
+        verify(gemManager).queueOfflineRevokes(APPOINTEE_ID, List.of("perm.guard"), List.of("guards"));
+    }
+
+    @Test
     void appointeeCanToggleOwnAppointmentPower() throws Exception {
         Player appointer = mockPlayer(APPOINTER_ID, "Ruler");
         Player appointee = mockPlayer(APPOINTEE_ID, "Knight");
@@ -165,8 +178,7 @@ class AppointFeatureTest {
         assertTrue(feature.isAppointmentToggledOff(APPOINTEE_ID, "guard"));
         verify(psm).clearNamespace(appointee, "appoint");
         verify(psm, never()).applyStructure(eq(appointee), any(), eq("appoint"), anyString(), anyBoolean());
-        verify(allowanceManager).retainAppointmentAllowedCommands(eq(APPOINTEE_ID),
-                argThat(active -> !active.contains("guard")));
+        verify(allowanceManager).syncAppointmentAllowedCommands(APPOINTEE_ID, Set.of("guard"), Set.of());
 
         reset(psm, allowanceManager);
         when(psm.applyStructure(any(Player.class), any(PowerStructure.class), anyString(), anyString(), anyBoolean()))
@@ -175,8 +187,7 @@ class AppointFeatureTest {
         assertTrue(feature.setAppointmentPowerEnabled(appointee, "guard", true));
         assertFalse(feature.isAppointmentToggledOff(APPOINTEE_ID, "guard"));
         verify(psm).applyStructure(eq(appointee), any(PowerStructure.class), eq("appoint"), eq("guard"), eq(true));
-        verify(allowanceManager).retainAppointmentAllowedCommands(eq(APPOINTEE_ID),
-                argThat(active -> active.contains("guard")));
+        verify(allowanceManager).syncAppointmentAllowedCommands(APPOINTEE_ID, Set.of("guard"), Set.of("guard"));
     }
 
     @Test

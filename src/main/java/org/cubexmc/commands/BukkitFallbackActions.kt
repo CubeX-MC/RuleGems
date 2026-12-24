@@ -3,6 +3,7 @@ package org.cubexmc.commands
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.cubexmc.RuleGems
+import org.cubexmc.commands.sub.RedeemAllSubCommand
 import org.cubexmc.commands.sub.RedeemSubCommand
 import org.cubexmc.manager.GameplayConfig
 import org.cubexmc.manager.GemManager
@@ -42,14 +43,9 @@ internal class BukkitFallbackActions(
         }
     }
 
-    fun redeemAll(player: Player) = send(
-        player,
-        when {
-            !gameplayConfig.isFullSetGrantsAllEnabled -> "command.redeemall.disabled"
-            gemManager.redeemAll(player) -> "command.redeemall.success"
-            else -> "command.redeemall.failed"
-        },
-    )
+    fun redeemAll(player: Player) {
+        RedeemAllSubCommand(gemManager, languageManager).execute(player, emptyArray())
+    }
 
     fun showGems(sender: CommandSender) {
         if (sender is Player && guiManager != null) {

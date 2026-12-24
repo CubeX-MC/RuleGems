@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Rights are kept and taken back correctly (2026-12-23)**: a power switched back on stays on after a restart; a player who loses the full set also loses the `redeem_all` extras; rights still owned are no longer removed on join or load when they share a permission, group or effect with something being revoked; dismissing an offline appointee also cleans up what a crash may have left in the permission plugin.
+- **Limited uses of an appointment (2026-12-23)**: switching the power off and on, or its condition failing for a while, no longer refills them.
+- **Redeeming (2026-12-23)**: holding right-click on a block redeems the gem instead of placing it, and a refused `/rg redeem` or `/rg redeemall` no longer also says it succeeded.
 - **Help, usage and typo correction (2026-12-22)**: `/rg help [command]` lists only what the sender may run, players can click a line to fill it in, a wrong argument shows the usage of that one command, and a mistyped subcommand gets one suggestion. Command names and permission nodes are unchanged.
 - On servers the Cloud command library does not support yet (seen on Minecraft 26.4.1), startup logs one INFO line instead of a list of warnings and uses the built-in Bukkit commands.
 - Potion effects renamed in Minecraft 1.20.5 also resolve on older servers. The bundled `STRENGTH` effect was silently missing there.

@@ -60,6 +60,7 @@ class GemManagerTest {
     private static final UUID WORLD_ID = UUID.fromString("30000000-0000-0000-0000-000000000003");
 
     private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID PREVIOUS_ID = UUID.fromString("00000000-0000-0000-0000-000000000099");
     private static final UUID GEM_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
     private static final UUID ICE_GEM_ID = UUID.fromString("10000000-0000-0000-0000-000000000002");
     private static final UUID OATH_GEM_ID = UUID.fromString("10000000-0000-0000-0000-000000000003");
@@ -233,7 +234,7 @@ class GemManagerTest {
             return null;
         }).when(pluginManager).callEvent(any(GemRedeemEvent.class));
 
-        assertTrue(manager.redeemAll(player));
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemAll(player));
 
         assertEquals(previousOwner, manager.getPermissionManager().getFullSetOwner());
         assertTrue(manager.getPermissionManager().getGemIdToRedeemer().isEmpty());
@@ -246,7 +247,7 @@ class GemManagerTest {
     void redeemAllCommitsOnlyAfterAllEventsPass() {
         GemManager manager = createManagerWithHeldFullSet();
 
-        assertTrue(manager.redeemAll(player));
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemAll(player));
 
         assertEquals(PLAYER_ID, manager.getPermissionManager().getFullSetOwner());
         assertEquals(PLAYER_ID, manager.getPermissionManager().getGemIdToRedeemer().get(GEM_ID));
@@ -265,7 +266,7 @@ class GemManagerTest {
         setInventory(ruleGemItem(GEM_ID));
         GemManager manager = createManagerWithHeldFireGem();
 
-        assertFalse(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemGemInHand(player));
 
         verify(languageManager).sendMessage(eq(player), eq("command.redeem.requirements_missing_held"), anyMap());
         verify(pluginManager, never()).callEvent(any(GemRedeemEvent.class));
@@ -282,7 +283,7 @@ class GemManagerTest {
         manager.getStateManager().getGemUuidToKey().put(OATH_GEM_ID, "oath");
         manager.getStateManager().setGemHolder(OATH_GEM_ID, player);
 
-        assertTrue(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemGemInHand(player));
 
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(OATH_GEM_ID));
@@ -303,7 +304,7 @@ class GemManagerTest {
             return null;
         }).when(pluginManager).callEvent(any(GemRedeemEvent.class));
 
-        assertTrue(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemGemInHand(player));
 
         assertTrue(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
         assertTrue(manager.getStateManager().getGemUuidToHolder().containsKey(OATH_GEM_ID));
@@ -319,7 +320,7 @@ class GemManagerTest {
         addHeldGem(manager, FIRE_GEM_ID_2, "fire");
         addHeldGem(manager, FIRE_GEM_ID_3, "fire");
 
-        assertTrue(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemGemInHand(player));
 
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(FIRE_GEM_ID_2));
@@ -335,7 +336,7 @@ class GemManagerTest {
         GemManager manager = createManagerWithHeldFireGem();
         addHeldGem(manager, FIRE_GEM_ID_2, "fire");
 
-        assertFalse(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemGemInHand(player));
 
         verify(languageManager).sendMessage(eq(player), eq("command.redeem.requirements_missing_consumed"), anyMap());
         assertTrue(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
@@ -354,7 +355,7 @@ class GemManagerTest {
         GemManager manager = createManagerWithHeldFireGem();
         addHeldGem(manager, OATH_GEM_ID, "oath");
 
-        assertTrue(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemGemInHand(player));
 
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(OATH_GEM_ID));
@@ -369,7 +370,7 @@ class GemManagerTest {
         GemManager manager = createManagerWithHeldFireGem();
         manager.getPermissionManager().getOwnerKeyCount().put(PLAYER_ID, new java.util.HashMap<>(Map.of("ice", 2)));
 
-        assertTrue(manager.redeemGemInHand(player));
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemGemInHand(player));
 
         assertFalse(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
     }
@@ -381,7 +382,7 @@ class GemManagerTest {
         lenient().when(gemParser.getGemDefinitions()).thenReturn(List.of(fireGem, iceGem));
         GemManager manager = createManagerWithHeldFullSet();
 
-        assertTrue(manager.redeemAll(player));
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemAll(player));
 
         verify(languageManager).sendMessage(eq(player), eq("command.redeem.requirements_redeemall_blocked"), anyMap());
         assertFalse(manager.getPermissionManager().getPlayerUuidToRedeemedKeys().containsKey(PLAYER_ID));
@@ -536,6 +537,134 @@ class GemManagerTest {
 
         assertTrue(manager.claimItemCustody(entityId));
         assertFalse(manager.claimItemCustody(entityId));
+    }
+
+    @Test
+    void redeemingAConflictingGemIsRejectedNotReportedAsDone() {
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        ItemStack heldGem = ruleGemItem(GEM_ID);
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.getItemInMainHand()).thenReturn(heldGem);
+        GemManager manager = createManagerWithHeldFireGem();
+        manager.getPermissionManager().getPlayerUuidToRedeemedKeys()
+                .put(PLAYER_ID, new java.util.HashSet<>(Set.of("ice")));
+
+        assertEquals(RedeemOutcome.REJECTED, manager.redeemGemInHand(player));
+
+        verify(languageManager).sendMessage(player, "command.redeem.conflict");
+        assertTrue(manager.getStateManager().getGemUuidToHolder().containsKey(GEM_ID));
+    }
+
+    @Test
+    void anIncompleteSetIsNotReady() {
+        GemManager manager = createManagerWithHeldFullSet();
+        manager.getStateManager().getGemUuidToKey().remove(ICE_GEM_ID);
+
+        assertEquals(RedeemOutcome.NOT_READY, manager.redeemAll(player));
+    }
+
+    @Test
+    void turningAPowerBackOnIsWrittenToStorage() {
+        org.bukkit.configuration.file.YamlConfiguration stored = stubStorage();
+        GemManager manager = createManagerWithHeldFireGem();
+
+        manager.getPermissionManager().toggleGemPower(player, "fire", false);
+        assertTrue(manager.saveGemsSync());
+        assertEquals(List.of("fire"), stored.getStringList("toggled_off_gems." + PLAYER_ID));
+
+        manager.getPermissionManager().toggleGemPower(player, "fire", true);
+        assertTrue(manager.saveGemsSync());
+        assertFalse(stored.contains("toggled_off_gems"));
+    }
+
+    @Test
+    void savingDropsTheLegacyPlacedGemSection() {
+        org.bukkit.configuration.file.YamlConfiguration stored = stubStorage();
+        stored.set("placed-gams." + GEM_ID + ".world", "world");
+
+        assertTrue(createManagerWithHeldFireGem().saveGemsSync());
+
+        assertFalse(stored.contains("placed-gams"));
+    }
+
+    @Test
+    void joiningAppliesQueuedRevokesBeforeRestoringOwnedPowers() {
+        PowerStructureManager psm = mock(PowerStructureManager.class);
+        when(plugin.getPowerStructureManager()).thenReturn(psm);
+        org.cubexmc.provider.PermissionProvider provider = mock(org.cubexmc.provider.PermissionProvider.class);
+        when(plugin.getPermissionProvider()).thenReturn(provider);
+        when(gameplayConfig.getGemCollectThresholdGroups()).thenReturn(Map.of(1, "noble"));
+        mockedBukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+        stubStorage();
+        setInventory();
+        GemManager manager = createManagerWithHeldFireGem();
+        GemPermissionManager permissions = manager.getPermissionManager();
+        permissions.incrementOwnerKeyCount(PLAYER_ID, "fire", fireGem);
+        permissions.queueOfflineRevokes(PLAYER_ID, List.of("shared.node"), List.of("noble"));
+
+        manager.handlePlayerJoin(player);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(provider, psm);
+        order.verify(provider).removePermission(player, "shared.node");
+        order.verify(provider).removeGroup(player, "noble");
+        order.verify(psm).applyStructure(player, fireGem.getPowerStructure(), "gem_redeem", "fire", false);
+        order.verify(provider).addGroup(player, "noble");
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void aNewFullSetOwnerTakesTheExtrasFromAnOnlinePreviousOwner() {
+        PowerStructure extras = redeemAllExtras();
+        PowerStructureManager psm = mock(PowerStructureManager.class);
+        when(plugin.getPowerStructureManager()).thenReturn(psm);
+        org.bukkit.entity.Player previous = mock(org.bukkit.entity.Player.class);
+        when(previous.isOnline()).thenReturn(true);
+        mockedBukkit.when(() -> Bukkit.getPlayer(PREVIOUS_ID)).thenReturn(previous);
+        GemManager manager = createManagerWithHeldFullSet();
+        manager.getPermissionManager().setFullSetOwner(PREVIOUS_ID);
+        manager.getAllowanceManager().getPlayerGlobalAllowedUses()
+                .put(PREVIOUS_ID, new java.util.HashMap<>(Map.of("fly", 3)));
+
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemAll(player));
+
+        verify(psm).removeStructure(previous, extras, "gem_redeem_all", "full_set");
+        assertFalse(manager.getAllowanceManager().hasAnyAllowed(PREVIOUS_ID, "fly"));
+        assertTrue(manager.getAllowanceManager().hasAnyAllowed(PLAYER_ID, "fly"));
+    }
+
+    @Test
+    void aNewFullSetOwnerQueuesTheExtrasOfAnOfflinePreviousOwner() {
+        redeemAllExtras();
+        stubStorage();
+        GemManager manager = createManagerWithHeldFullSet();
+        manager.getPermissionManager().setFullSetOwner(PREVIOUS_ID);
+        manager.getAllowanceManager().getPlayerGlobalAllowedUses()
+                .put(PREVIOUS_ID, new java.util.HashMap<>(Map.of("fly", 3)));
+
+        assertEquals(RedeemOutcome.REDEEMED, manager.redeemAll(player));
+
+        assertTrue(manager.getPermissionManager().getPendingPermRevokes().get(PREVIOUS_ID).contains("crown.extra"));
+        assertTrue(manager.getPermissionManager().getPendingGroupRevokes().get(PREVIOUS_ID).contains("emperor"));
+        assertFalse(manager.getAllowanceManager().hasAnyAllowed(PREVIOUS_ID, "fly"));
+    }
+
+    private org.bukkit.configuration.file.YamlConfiguration stubStorage() {
+        org.bukkit.configuration.file.YamlConfiguration stored = new org.bukkit.configuration.file.YamlConfiguration();
+        when(configManager.getGemsData()).thenReturn(stored);
+        when(configManager.saveGemData(any())).thenReturn(org.cubexmc.storage.StorageSaveResult.success());
+        return stored;
+    }
+
+    private PowerStructure redeemAllExtras() {
+        PowerStructure extras = new PowerStructure();
+        extras.setPermissions(new java.util.ArrayList<>(List.of("crown.extra")));
+        extras.setVaultGroups(new java.util.ArrayList<>(List.of("emperor")));
+        extras.setAllowedCommands(List.of(new org.cubexmc.model.AllowedCommand("fly", 3, null, 0)));
+        when(gameplayConfig.getRedeemAllPowerStructure()).thenReturn(extras);
+        lenient().when(gameplayConfig.getRedeemAllSound()).thenReturn("NOT_A_SOUND");
+        lenient().when(player.addAttachment(plugin))
+                .thenReturn(mock(org.bukkit.permissions.PermissionAttachment.class));
+        return extras;
     }
 
     private GemManager createManagerWithHeldFireGem() {

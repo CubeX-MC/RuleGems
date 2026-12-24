@@ -30,7 +30,7 @@
     <ID>CyclomaticComplexMethod:GemDefinitionParser.kt$GemDefinitionParser$private fun parseEffects(effectsObj: Any?): List&lt;EffectConfig></ID>
     <ID>CyclomaticComplexMethod:GemEscapeCoordinator.kt$GemEscapeCoordinator$private fun selectEligibleGem(): UUID?</ID>
     <ID>CyclomaticComplexMethod:GemInventoryListener.kt$GemInventoryListener$@EventHandler fun onInventoryClick(event: InventoryClickEvent)</ID>
-    <ID>CyclomaticComplexMethod:GemManager.kt$GemManager$fun redeemAll(player: Player): Boolean</ID>
+    <ID>CyclomaticComplexMethod:GemManager.kt$GemManager$fun redeemAll(player: Player): RedeemOutcome</ID>
     <ID>CyclomaticComplexMethod:GemManager.kt$GemManager$private fun evaluateRedeemRecipe( requirements: RedeemRequirements, recipe: RedeemRecipe, heldGemIds: Map&lt;String, List&lt;UUID>>, redeemedCounts: Map&lt;String, Int>, targetGemId: UUID?, ): RedeemRequirementResult</ID>
     <ID>CyclomaticComplexMethod:GemNavigator.kt$GemNavigator$private fun getDirection(from: Location, to: Location): String</ID>
     <ID>CyclomaticComplexMethod:GemPermissionManager.kt$GemPermissionManager$fun applyPendingRevokesIfAny(player: Player?)</ID>
@@ -68,7 +68,7 @@
     <ID>LongMethod:GameplayConfig.kt$GameplayConfig$fun loadFrom( config: FileConfiguration, parser: GemDefinitionParser, @Suppress("UNUSED_PARAMETER") lang: LanguageManager, logger: Logger?, cornerLoader: LocationLoader?, )</ID>
     <ID>LongMethod:GemDefinitionParser.kt$GemDefinitionParser$fun parsePowerStructure(obj: Any?): PowerStructure</ID>
     <ID>LongMethod:GemManager.kt$GemManager$fun loadGems(): Boolean</ID>
-    <ID>LongMethod:GemManager.kt$GemManager$fun redeemAll(player: Player): Boolean</ID>
+    <ID>LongMethod:GemManager.kt$GemManager$fun redeemAll(player: Player): RedeemOutcome</ID>
     <ID>LongMethod:GemPermissionManager.kt$GemPermissionManager$fun decrementOwnerKeyCount(owner: UUID?, key: String?, definition: GemDefinition?)</ID>
     <ID>LongMethod:GemPermissionManager.kt$GemPermissionManager$fun loadData(gemsData: FileConfiguration)</ID>
     <ID>LongMethod:GemPermissionManager.kt$GemPermissionManager$fun recalculateGrants(player: Player?)</ID>
@@ -424,8 +424,8 @@
     <ID>ReturnCount:GemManager.kt$GemManager$fun isGemIdToggledOff(playerId: UUID?, gemId: UUID?): Boolean</ID>
     <ID>ReturnCount:GemManager.kt$GemManager$fun loadGems(): Boolean</ID>
     <ID>ReturnCount:GemManager.kt$GemManager$fun recoverStrayGem(gemId: UUID?, location: Location?): Boolean</ID>
-    <ID>ReturnCount:GemManager.kt$GemManager$fun redeemAll(player: Player): Boolean</ID>
-    <ID>ReturnCount:GemManager.kt$GemManager$fun redeemGemInHand(player: Player?): Boolean</ID>
+    <ID>ReturnCount:GemManager.kt$GemManager$fun redeemAll(player: Player): RedeemOutcome</ID>
+    <ID>ReturnCount:GemManager.kt$GemManager$fun redeemGemInHand(player: Player?): RedeemOutcome</ID>
     <ID>ReturnCount:GemManager.kt$GemManager$private fun evaluateRedeemRecipe( requirements: RedeemRequirements, recipe: RedeemRecipe, heldGemIds: Map&lt;String, List&lt;UUID>>, redeemedCounts: Map&lt;String, Int>, targetGemId: UUID?, ): RedeemRequirementResult</ID>
     <ID>ReturnCount:GemManager.kt$GemManager$private fun evaluateRedeemRequirements( player: Player?, definition: GemDefinition?, targetGemId: UUID?, context: GemRedeemEvent.RedeemContext, ): RedeemRequirementResult</ID>
     <ID>ReturnCount:GemManager.kt$GemManager$private fun findMatchingAltarGem(loc: Location?, gemKey: String?): GemDefinition?</ID>

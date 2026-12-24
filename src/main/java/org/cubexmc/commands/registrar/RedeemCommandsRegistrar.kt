@@ -2,6 +2,7 @@ package org.cubexmc.commands.registrar
 
 import org.bukkit.entity.Player
 import org.cubexmc.commands.RuleGemsCommandActor
+import org.cubexmc.commands.sub.RedeemAllSubCommand
 import org.cubexmc.commands.sub.RedeemSubCommand
 import org.cubexmc.manager.GameplayConfig
 import org.cubexmc.manager.GemManager
@@ -33,12 +34,7 @@ class RedeemCommandsRegistrar(
                 .permission("rulegems.redeemall")
                 .handler { ctx ->
                     val player = requirePlayer(ctx.sender()) ?: return@handler
-                    if (!gameplayConfig.isFullSetGrantsAllEnabled) {
-                        languageManager.sendMessage(player, "command.redeemall.disabled")
-                        return@handler
-                    }
-                    val ok = gemManager.redeemAll(player)
-                    languageManager.sendMessage(player, if (ok) "command.redeemall.success" else "command.redeemall.failed")
+                    RedeemAllSubCommand(gemManager, languageManager).execute(player, emptyArray())
                 },
         )
     }

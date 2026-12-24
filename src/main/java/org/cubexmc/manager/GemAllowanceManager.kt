@@ -49,6 +49,9 @@ class GemAllowanceManager(
     val playerGlobalAllowedUses: MutableMap<UUID, MutableMap<String, Int>> = ConcurrentHashMap()
     val playerAppointmentAllowedUses: MutableMap<UUID, MutableMap<String, MutableMap<String, Int>>> = ConcurrentHashMap()
 
+    /** Appointments still held but currently off. Rebuilt whenever appointment powers are applied. */
+    private val suspendedAppointments: MutableMap<UUID, Set<String>> = ConcurrentHashMap()
+
     private val dirty = AtomicBoolean()
 
     private val labelIndexCache: MutableMap<UUID, Set<String>> = ConcurrentHashMap()
@@ -85,6 +88,7 @@ class GemAllowanceManager(
         playerGemRedeemUses.clear()
         playerGlobalAllowedUses.clear()
         playerAppointmentAllowedUses.clear()
+        suspendedAppointments.clear()
         labelIndexCache.clear()
         labelIndexDirtyPlayers.clear()
     }
@@ -205,6 +209,7 @@ class GemAllowanceManager(
         playerGemRedeemUses.remove(uid)
         playerGlobalAllowedUses.remove(uid)
         playerAppointmentAllowedUses.remove(uid)
+        suspendedAppointments.remove(uid)
         invalidateLabelIndex(uid)
     }
 
@@ -240,7 +245,7 @@ class GemAllowanceManager(
             }
         }
 
-        val perAppointment = playerAppointmentAllowedUses[uid]
+        val perAppointment = activeAppointmentUses(uid)
         if (perAppointment != null && canUseAppointment(uid)) {
             for (byLabel in perAppointment.values) {
                 if (hasRemaining(byLabel, normalized)) return true
@@ -293,7 +298,7 @@ class GemAllowanceManager(
             }
         }
 
-        val perAppointment = playerAppointmentAllowedUses[uid]
+        val perAppointment = activeAppointmentUses(uid)
         if (!perAppointment.isNullOrEmpty() && canUseAppointment(uid)) {
             val ids = ArrayList(perAppointment.keys)
             ids.sortWith { first, second -> first.compareTo(second) }
@@ -408,7 +413,7 @@ class GemAllowanceManager(
             }
         }
 
-        val perAppointment = playerAppointmentAllowedUses[uid]
+        val perAppointment = activeAppointmentUses(uid)
         if (perAppointment != null && canUseAppointment(uid)) {
             for (byLabel in perAppointment.values) {
                 val value = byLabel[normalized]
@@ -506,25 +511,33 @@ class GemAllowanceManager(
         markDirty(uid)
     }
 
-    fun retainAppointmentAllowedCommands(uid: UUID?, activeAppointmentKeys: Set<String>?) {
+    /**
+     * Aligns the limited-use counters with the player's appointments.
+     *
+     * Counters of ended appointments are dropped. An appointment that is still held but currently off
+     * (switched off by the holder, or its condition is not met) keeps its counters and is only suspended:
+     * dropping them would hand out a full set of uses every time it is switched back on.
+     */
+    fun syncAppointmentAllowedCommands(uid: UUID?, appointedKeys: Set<String>, activeKeys: Set<String>) {
         if (uid == null) return
+        val appointed = appointedKeys.mapTo(HashSet()) { normalizeSourceKey(it) }
+        val active = activeKeys.mapTo(HashSet()) { normalizeSourceKey(it) }
+        val suspended = appointed - active
+        if (suspended.isEmpty()) suspendedAppointments.remove(uid) else suspendedAppointments[uid] = suspended
+        invalidateLabelIndex(uid)
+
         val byAppointment = playerAppointmentAllowedUses[uid]
         if (byAppointment.isNullOrEmpty()) return
-
-        val active: MutableSet<String> = HashSet()
-        if (activeAppointmentKeys != null) {
-            for (key in activeAppointmentKeys) {
-                if (key.isNotBlank()) {
-                    active.add(normalizeSourceKey(key))
-                }
-            }
-        }
-
-        val changed = byAppointment.keys.removeIf { key -> !active.contains(key) }
+        val changed = byAppointment.keys.removeIf { key -> !appointed.contains(key) }
         if (byAppointment.isEmpty()) {
             playerAppointmentAllowedUses.remove(uid)
         }
         if (changed) markDirty(uid)
+    }
+
+    /** Removes the redeem-all commands of a player who is no longer the full-set owner. */
+    fun removeGlobalAllowedCommands(uid: UUID?) {
+        if (uid != null && playerGlobalAllowedUses.remove(uid) != null) markDirty(uid)
     }
 
     fun removeAppointmentAllowedCommands(uid: UUID?, appointKey: String?) {
@@ -652,7 +665,7 @@ class GemAllowanceManager(
         val labels: MutableSet<String> = HashSet()
         collectActiveLabelsFromNestedMap(uid, labels, playerGemHeldUses[uid])
         collectActiveLabelsFromNestedMap(uid, labels, playerGemRedeemUses[uid])
-        collectActiveLabelsFromStringNestedMap(uid, labels, playerAppointmentAllowedUses[uid])
+        collectActiveLabelsFromStringNestedMap(uid, labels, activeAppointmentUses(uid))
         if (canUseGlobal(uid)) {
             collectActiveLabelsFromFlatMap(labels, playerGlobalAllowedUses[uid])
         }
@@ -720,7 +733,7 @@ class GemAllowanceManager(
     }
 
     private fun resolveFromAppointments(uid: UUID, label: String): ResolvedAllowance? {
-        val perAppointment = playerAppointmentAllowedUses[uid]
+        val perAppointment = activeAppointmentUses(uid)
         if (perAppointment.isNullOrEmpty() || !canUseAppointment(uid)) return null
         val keys = ArrayList(perAppointment.keys)
         keys.sortWith { first, second -> first.compareTo(second) }
@@ -743,6 +756,13 @@ class GemAllowanceManager(
         } else {
             null
         }
+    }
+
+    /** Appointment counters the player may spend right now, without the suspended appointments. */
+    private fun activeAppointmentUses(uid: UUID): Map<String, MutableMap<String, Int>>? {
+        val uses = playerAppointmentAllowedUses[uid] ?: return null
+        val suspended = suspendedAppointments[uid].orEmpty()
+        return uses.filterKeys { !suspended.contains(normalizeSourceKey(it)) }
     }
 
     private fun hasRemaining(byLabel: Map<String, Int>?, label: String): Boolean {
@@ -775,7 +795,7 @@ class GemAllowanceManager(
         return when (resolved.sourceType) {
             AllowanceSourceType.HELD -> getNestedGemMap(playerGemHeldUses[uid], resolved.gemId)
             AllowanceSourceType.REDEEMED -> getNestedGemMap(playerGemRedeemUses[uid], resolved.gemId)
-            AllowanceSourceType.APPOINTMENT -> getNestedStringMap(playerAppointmentAllowedUses[uid], resolved.sourceKey)
+            AllowanceSourceType.APPOINTMENT -> getNestedStringMap(activeAppointmentUses(uid), resolved.sourceKey)
             AllowanceSourceType.GLOBAL -> playerGlobalAllowedUses[uid]
         }
     }
@@ -808,7 +828,7 @@ class GemAllowanceManager(
     ): MutableMap<String, Int>? = if (nested != null && gemId != null) nested[gemId] else null
 
     private fun getNestedStringMap(
-        nested: MutableMap<String, MutableMap<String, Int>>?,
+        nested: Map<String, MutableMap<String, Int>>?,
         sourceKey: String?,
     ): MutableMap<String, Int>? = if (nested != null && sourceKey != null) nested[normalizeSourceKey(sourceKey)] else null
 

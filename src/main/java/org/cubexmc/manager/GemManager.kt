@@ -196,10 +196,10 @@ class GemManager(
         permissionManager.loadData(gemsData)
         allowanceManager.loadData(gemsData)
 
-        permissionManager.restoreRedeemedPermissionsForOnlinePlayers()
         for (player in Bukkit.getOnlinePlayers()) {
             permissionManager.applyPendingRevokesIfAny(player)
         }
+        permissionManager.restoreRedeemedPermissionsForOnlinePlayers()
 
         val placed = HashMap<String, String>()
         placed["count"] = stateManager.getPlacedCount().toString()
@@ -606,8 +606,10 @@ class GemManager(
         Preconditions.checkState(Bukkit.isPrimaryThread(), "State mutation must occur on primary thread")
         // 删除"不属于本人"的宝石副本：本体已被收回世界后残留在背包里的那些。
         custodyAuditor.sweepPlayerInventory(player)
-        permissionManager.restoreRedeemedPermissions(player)
+        // 先撤销离线期间欠下的，再恢复仍然拥有的：两者可能共用权限节点、权限组或药水效果，
+        // 反过来做会把玩家还该有的那一份也一起撤掉，要等下次重进才恢复。
         permissionManager.applyPendingRevokesIfAny(player)
+        permissionManager.restoreRedeemedPermissions(player)
         placementManager.refreshDisplayForPlayer(player)
     }
 
@@ -632,41 +634,41 @@ class GemManager(
         }
     }
 
-    fun redeemGemInHand(player: Player?): Boolean {
-        if (player == null) return false
+    fun redeemGemInHand(player: Player?): RedeemOutcome {
+        if (player == null) return RedeemOutcome.NOT_READY
         stateManager.cachePlayerName(player)
         if (!gameplayConfig.isRedeemEnabled) {
             languageManager.sendMessage(player, "command.redeem.disabled")
-            return true
+            return RedeemOutcome.REJECTED
         }
         val inHand = player.inventory.itemInMainHand
-        if (!stateManager.isRuleGem(inHand)) return false
-        val matchedGemId = stateManager.getGemUUID(inHand) ?: return false
+        if (!stateManager.isRuleGem(inHand)) return RedeemOutcome.NOT_READY
+        val matchedGemId = stateManager.getGemUUID(inHand) ?: return RedeemOutcome.NOT_READY
 
         var targetKey = stateManager.getGemKey(matchedGemId)
         if (targetKey.isNullOrEmpty()) {
             stateManager.ensureGemKeyAssigned(matchedGemId)
             targetKey = stateManager.getGemKey(matchedGemId)
-            if (targetKey.isNullOrEmpty()) return false
+            if (targetKey.isNullOrEmpty()) return RedeemOutcome.NOT_READY
         }
 
         val alreadyRedeemed = permissionManager.playerUuidToRedeemedKeys[player.uniqueId]
         if (alreadyRedeemed != null && permissionManager.conflictsWithSelected(targetKey, alreadyRedeemed)) {
             languageManager.sendMessage(player, "command.redeem.conflict")
             effectUtils.playLocalSound(player.location, "ENTITY_VILLAGER_NO", 1.0f, 1.0f)
-            return true
+            return RedeemOutcome.REJECTED
         }
 
         val definition = stateManager.findGemDefinition(targetKey)
         val requirementResult = evaluateRedeemRequirements(player, definition, matchedGemId, GemRedeemEvent.RedeemContext.HAND)
         if (!requirementResult.isAllowed) {
             sendRedeemRequirementFailure(player, requirementResult)
-            return false
+            return RedeemOutcome.REJECTED
         }
 
         val redeemEvent = GemRedeemEvent(player, matchedGemId, targetKey, GemRedeemEvent.RedeemContext.HAND)
         Bukkit.getPluginManager().callEvent(redeemEvent)
-        if (redeemEvent.isCancelled) return true
+        if (redeemEvent.isCancelled) return RedeemOutcome.REJECTED
 
         val previousOwnerName = processRedeemCore(player, matchedGemId, targetKey, definition)
 
@@ -685,17 +687,17 @@ class GemManager(
         )
 
         broadcastRedeemTitle(player, definition, targetKey)
-        return true
+        return RedeemOutcome.REDEEMED
     }
 
-    fun redeemAll(player: Player): Boolean {
+    fun redeemAll(player: Player): RedeemOutcome {
         stateManager.cachePlayerName(player)
         if (!gameplayConfig.isFullSetGrantsAllEnabled) {
             languageManager.sendMessage(player, "command.redeemall.disabled")
-            return true
+            return RedeemOutcome.REJECTED
         }
         val definitions = gemParser.gemDefinitions
-        if (definitions.isEmpty()) return false
+        if (definitions.isEmpty()) return RedeemOutcome.NOT_READY
 
         val keyToGemId: MutableMap<String, UUID> = HashMap()
         for (item in player.inventory.contents) {
@@ -707,23 +709,23 @@ class GemManager(
             }
         }
         for (definition in definitions) {
-            if (!keyToGemId.containsKey(definition.gemKey.lowercase(Locale.ROOT))) return false
+            if (!keyToGemId.containsKey(definition.gemKey.lowercase(Locale.ROOT))) return RedeemOutcome.NOT_READY
         }
         for (definition in definitions) {
-            val gid = keyToGemId[definition.gemKey.lowercase(Locale.ROOT)] ?: return false
+            val gid = keyToGemId[definition.gemKey.lowercase(Locale.ROOT)] ?: return RedeemOutcome.NOT_READY
             val requirementResult = evaluateRedeemRequirements(player, definition, gid, GemRedeemEvent.RedeemContext.FULL_SET)
             if (!requirementResult.isAllowed) {
                 sendRedeemRequirementFailure(player, requirementResult)
-                return true
+                return RedeemOutcome.REJECTED
             }
         }
 
         for (definition in definitions) {
             val normalizedKey = definition.gemKey.lowercase(Locale.ROOT)
-            val gid = keyToGemId[normalizedKey] ?: return true
+            val gid = keyToGemId[normalizedKey] ?: return RedeemOutcome.NOT_READY
             val redeemEvent = GemRedeemEvent(player, gid, definition.gemKey, GemRedeemEvent.RedeemContext.FULL_SET)
             Bukkit.getPluginManager().callEvent(redeemEvent)
-            if (redeemEvent.isCancelled) return true
+            if (redeemEvent.isCancelled) return RedeemOutcome.REJECTED
         }
 
         val previousFull = permissionManager.fullSetOwner
@@ -768,7 +770,7 @@ class GemManager(
 
         broadcastRedeemAllTitle(player, definitions)
         applyRedeemAllPower(player, definitions)
-        return true
+        return RedeemOutcome.REDEEMED
     }
 
     private fun processRedeemCore(player: Player, gemId: UUID, targetKey: String, definition: GemDefinition?): String? {
@@ -1153,6 +1155,8 @@ class GemManager(
 
     private fun revokePreviousFullSetOwner(previousFull: UUID?, definitions: List<GemDefinition>) {
         if (previousFull == null || previousFull == permissionManager.fullSetOwner) return
+        allowanceManager.removeGlobalAllowedCommands(previousFull)
+        val extras: PowerStructure? = gameplayConfig.redeemAllPowerStructure
         val previousPlayer = Bukkit.getPlayer(previousFull)
         val psm = try {
             plugin.powerStructureManager
@@ -1171,6 +1175,11 @@ class GemManager(
                     plugin.permissionProvider?.removeGroup(previousPlayer, vaultGroup)
                 }
             }
+            if (psm != null) {
+                psm.removeStructure(previousPlayer, extras, "gem_redeem_all", "full_set")
+            } else {
+                permissionManager.revokeNodesAll(previousPlayer, extras?.permissions)
+            }
             previousPlayer.recalculatePermissions()
         } else {
             val allPerms: MutableSet<String> = HashSet()
@@ -1179,6 +1188,11 @@ class GemManager(
                 allPerms.addAll(definition.permissions)
                 val vaultGroup = definition.vaultGroup
                 if (!vaultGroup.isNullOrEmpty()) allGroups.add(vaultGroup)
+            }
+            if (extras != null) {
+                allPerms.addAll(extras.permissions)
+                allGroups.addAll(extras.vaultGroups)
+                permissionManager.queueOfflineEffectRevokes(previousFull, extras.effects)
             }
             permissionManager.queueOfflineRevokes(previousFull, allPerms, allGroups)
         }
@@ -1320,13 +1334,17 @@ class GemManager(
     companion object {
         private const val MAX_CUSTODY_ITEM_CLAIMS = 4096
         private const val CUSTODY_ITEM_CLAIM_TTL_MS = 60_000L
+        // Every root a save snapshot can write, plus the legacy misspelling that loading still accepts.
+        // A root missing here keeps its old entries in the file after they are gone from memory.
         private val SAVE_ROOT_KEYS = arrayOf(
             "placed-gems",
+            "placed-gams",
             "held-gems",
             "redeemed",
             "redeem_owner",
             "redeem_owner_by_id",
             "full_set_owner",
+            "toggled_off_gems",
             "pending_revokes",
             "allowed_uses",
             "player_names",

@@ -236,8 +236,10 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
                 executeCommands(def.onRevoke, dismisser, appointee, permSetKey)
                 playSoundNow(appointee, def.revokeSound)
             }
+        } else {
+            // 正常退出时权限组已收回；这里兜住崩服后残留在权限插件里的那一份。
+            queueOfflineAppointeeRevoke(appointeeUuid, def)
         }
-
 
         return true
     }
@@ -360,13 +362,15 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
 
         val processedSets: MutableSet<String> = HashSet()
         val activeAllowanceSets: MutableSet<String> = HashSet()
-        for (appointment in getPlayerAppointments(player.uniqueId)) {
+        val appointments = getPlayerAppointments(player.uniqueId)
+        for (appointment in appointments) {
             if (isAppointmentToggledOff(player.uniqueId, appointment.permSetKey)) {
                 continue
             }
             applyAppointmentPowers(appointment.permSetKey, player, processedSets, activeAllowanceSets)
         }
-        syncAppointmentAllowances(player, activeAllowanceSets)
+        val appointedSets = appointments.mapTo(HashSet()) { it.permSetKey }
+        getAllowanceManager()?.syncAppointmentAllowedCommands(player.uniqueId, appointedSets, activeAllowanceSets)
 
         player.recalculatePermissions()
     }
@@ -733,13 +737,6 @@ class AppointFeature(plugin: RuleGems) : Feature(plugin, PERMISSION_PREFIX + "*"
     private fun getAllowanceManager(): GemAllowanceManager? {
         val gm = gemManagerOrNull()
         return gm?.allowanceManager
-    }
-
-    private fun syncAppointmentAllowances(player: Player?, activeAllowanceSets: Set<String>) {
-        val allowanceManager = getAllowanceManager()
-        if (allowanceManager != null && player != null) {
-            allowanceManager.retainAppointmentAllowedCommands(player.uniqueId, activeAllowanceSets)
-        }
     }
 
     private fun clearAppointmentAllowance(playerId: UUID?, permSetKey: String?) {

@@ -19,6 +19,7 @@ import org.cubexmc.RuleGems
 import org.cubexmc.manager.GameplayConfig
 import org.cubexmc.manager.GemManager
 import org.cubexmc.manager.LanguageManager
+import org.cubexmc.manager.RedeemOutcome
 import org.cubexmc.core.CubexText
 import org.cubexmc.utils.SchedulerUtil
 import java.util.UUID
@@ -109,6 +110,8 @@ class GemConsumeListener(
             if (progress != null) {
                 progress.lastInteractTime = System.currentTimeMillis()
             }
+            // 按住右键时客户端每 4 tick 重发一次交互，每一次都要拦：漏掉一次，宝石就会被放到地上。
+            event.isCancelled = true
             return
         }
 
@@ -265,9 +268,9 @@ class GemConsumeListener(
         }
 
         // 触发兑换
-        val success = gemManager.redeemGemInHand(player)
+        val redeemed = gemManager.redeemGemInHand(player) == RedeemOutcome.REDEEMED
 
-        if (success) {
+        if (redeemed) {
             // 播放成功特效
             try {
                 player.playSound(player.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f)
