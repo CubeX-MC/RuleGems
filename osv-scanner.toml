@@ -74,6 +74,11 @@ ignoreUntil = 2027-01-31
 reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR."
 
 [[IgnoredVulns]]
+id = "GHSA-cggx-vw4r-j93f"
+ignoreUntil = 2027-01-31
+reason = "Bouncy Castle is used only by Kotlin/Gradle build tooling and is absent from the shaded JAR; only the Kotlin plugin's PGP publishing helper tasks load it, and this build never runs them or verifies signatures with it."
+
+[[IgnoredVulns]]
 id = "GHSA-3mc7-4q67-w48m"
 ignoreUntil = 2027-01-31
 reason = "SnakeYAML 1.27 is inherited from compileOnly Spigot API and is supplied by the server, not the shaded JAR."
